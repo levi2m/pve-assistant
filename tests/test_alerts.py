@@ -41,7 +41,7 @@ def make():
     return al, svc, tg
 
 async def suggestion_stub(*a, **k): return None
-L.chat = lambda *a, **k: ({"content": "Check the load on webhost first."}, 1, 1)
+def fake_chat(*a, **k): return {"content": "Check the load on webhost first."}, 1, 1
 
 async def main():
     global ok_count, bad_count
@@ -144,7 +144,11 @@ async def main():
     print(f"\n{ok_count}/{ok_count + bad_count} alert tests passed")
 
 def test_alert_engine():
-    asyncio.run(main())
+    real, L.chat = L.chat, fake_chat
+    try:
+        asyncio.run(main())
+    finally:
+        L.chat = real            # other tests need the real one
     assert bad_count == 0, f"{bad_count} alert checks failed"
 
 

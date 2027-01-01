@@ -34,7 +34,10 @@ async def main():
             for q in [l.strip() for l in sys.stdin if l.strip()]:
                 t = time.time()
                 print(f"\n=== {q}")
-                a = await agent.ask(q, trace=lambda m: print("   ", m))
+                try:
+                    a = await agent.ask(q, trace=lambda m: print("   ", m))
+                except Exception as e:  # noqa: BLE001  one lost question must not take the rest with it
+                    a = f"NOT ANSWERED: {type(e).__name__}: {e}"
                 print(f"--> ({time.time() - t:.0f}s) {a}")
         elif cmd == "answer-eval":
             from .answer_eval import run as arun

@@ -85,8 +85,10 @@ class Registry:
             self.tools[key] = Tool(server, t.name, t.description or "", t.input_schema or {}, read_only)
 
     def add_recipes(self):
-        """Register the flat Zabbix recipes, only if the Zabbix MCP is connected and offers every tool they call."""
-        from . import recipes
+        """Register the tools made here from other tools: the Proxmox task summary, and the flat Zabbix recipes. Only if every tool they call is there."""
+        from . import recent, recipes
+        if all(t in self.tools for t in recent.NEEDS):
+            self.tools[recent.TOOL] = Tool("pve", recent.TOOL, recent.DESCRIPTION, recent.SCHEMA, True, virtual=True, handler=recent.recent)
         if "zabbix" not in self.sessions:
             return
         missing = [t for t in recipes.NEEDS if t not in self.tools]

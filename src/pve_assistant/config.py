@@ -59,6 +59,7 @@ MAX_TOOLS = get("limits", "max_tools", 8)             # tools shown to the model
 PER_SERVER_CAP = get("limits", "per_server_cap", 6)
 RESULT_CHARS = get("limits", "result_chars", 3500)    # a tool result is cut to this before the model sees it
 LIST_ROWS = get("limits", "list_rows", 15)
+MODEL_TIMEOUT_S = get("limits", "model_timeout_s", 300)      # one turn of the model; reading 3500 characters takes a 4-core CPU about a minute
 
 BASE_ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin"}
 

@@ -38,6 +38,7 @@ python -m compileall -q src mcp_servers scripts tests
 - Lab-specific names reach the code only through `config.py` (`get(...)`). Guest names are read from Proxmox (`guests.py`); other routing words go in `[hints]` with `\b` word boundaries.
 - What the code knows about one tool server goes in its entry in `addons.py`, not in an `if server == ...` elsewhere.
 - Errors from a tool server or API must reach the user. Never turn an error into an empty result.
+- Reading is the slow part on a CPU. When an everyday question needs long raw lists, make a read tool that counts them in code (see `recent.py`) instead of raising a limit.
 - Anything the model receives must be bounded: whole rows with an exact `TOTAL`, never cut mid-data, no numeric side fields that a small model will add together.
 - Free optional arguments are the main source of wrong answers from a 4B model: hide or sanitise them in code (`SLIM_DROP`, hidden `limit`).
 
@@ -63,7 +64,7 @@ python -m compileall -q src mcp_servers scripts tests
 
 ## Known gaps (good places to contribute)
 
-- Running with Proxmox alone has not been tried on a live lab. Without Zabbix there are no alerts, and no tool reads disk health or pending updates.
+- Without Zabbix there are no alerts, and no tool reads disk health or pending updates.
 - Zabbix "snooze" needs `suppress_until`, which the Zabbix MCP's `event_acknowledge` does not expose.
 - The Proxmox write path (start/stop/reboot) has no disposable-guest end-to-end test in the evaluation.
 - Docker's remote API is used unauthenticated; a filtering proxy would be safer.

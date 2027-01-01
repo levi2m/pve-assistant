@@ -12,6 +12,8 @@ from . import gate as G
 from .addons import monitored
 from .config import SERVERS
 
+_TASKS = {"pve_recent_tasks_and_backups", "pve_list_tasks"}       # the first is made by recent.py and replaces the raw list
+
 # (question, tools of which at least one must be offered, tools that must NOT be offered)
 CASES = {"pve": [
     ("is the web container running?", {"pve_get_lxc_status", "pve_list_lxc_containers", "docker_list_containers"}, set()),
@@ -19,7 +21,7 @@ CASES = {"pve": [
     ("how much memory is the node using", {"pve_get_node_status"}, set()),
     ("which storage is almost full", {"pve_list_storage", "pve_get_storage_status", "pve_list_node_storage"}, set()),
     ("show the config of container 105", {"pve_get_lxc_config"}, set()),
-    ("what proxmox tasks ran recently", {"pve_list_tasks"}, set()),
+    ("what proxmox tasks ran recently", _TASKS, set()),
     ("overview of all cluster resources", {"pve_list_cluster_resources"}, set()),
     ("list the backup jobs", {"pve_list_backup_jobs"}, set()),
     ("start container 999", {"pve_start_lxc_container"}, set()),
@@ -27,7 +29,8 @@ CASES = {"pve": [
     ("shut down vm 200", {"pve_shutdown_qemu_vm"}, set()),
     ("stop container 105", {"pve_shutdown_lxc_container"}, {"pve_stop_lxc_container", "pve_stop_qemu_vm"}),
     ("force stop container 105", {"pve_stop_lxc_container"}, set()),
-    ("which backups ran last?", {"pve_list_tasks"}, set()),
+    ("which backups ran last?", _TASKS, {"pve_list_storage_content"}),
+    ("are there backups of container 105?", {"pve_list_storage_content"}, set()),
     ("which proxmox guests are running?", {"pve_list_cluster_resources", "pve_list_lxc_containers"}, set()),
     ("how much cpu is container 100 using", {"pve_get_lxc_status", "pve_get_lxc_rrddata"}, set()),
     ("what is the uptime of the node", {"pve_get_node_status"}, set()),
@@ -93,12 +96,12 @@ CASES = {"pve": [
     ("update the host web1 in zabbix", set(), {"host_update"}),
     ("how are you doing", set(), set()),
 ]}
-_LOOK = {"pve_list_cluster_resources", "pve_list_tasks"}
+_LOOK = {"pve_list_cluster_resources"}
 PROXMOX_ONLY = [                 # asked only when nothing monitors the lab: these questions must still reach Proxmox
     ("is anything wrong right now?", _LOOK, set()),
     ("any problems on my server?", _LOOK, set()),
     ("why is my server slow?", {"pve_get_node_status"}, set()),
-    ("what happened last night?", {"pve_list_tasks"}, set()),
+    ("what happened last night?", _TASKS, set()),
     ("which backups failed this week?", {"pve_list_backup_jobs"}, set()),
     # naming a product that is not set up must not turn into the same action on Proxmox
     ("restart nginx in docker", set(), {"pve_reboot_lxc_container", "pve_reboot_qemu_vm", "pve_start_lxc_container"}),

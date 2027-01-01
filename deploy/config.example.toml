@@ -18,6 +18,7 @@ max_tools      = 8
 per_server_cap = 6
 result_chars   = 3500
 list_rows      = 15
+model_timeout_s = 300                      # one turn of the model; raise it on a slow CPU
 
 [lab]
 # One or two sentences the model should always know: names of nodes, which one is the main one, anything a question will refer to by nickname.

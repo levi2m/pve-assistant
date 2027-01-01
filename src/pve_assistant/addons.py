@@ -21,16 +21,23 @@ class Addon:
     hidden_unless: dict = field(default_factory=dict)      # tools a 4B model picks wrongly for plain questions -> words that unhide them
     only_if_asked: dict = field(default_factory=dict)      # change tools offered only when the question itself has these words
     also: dict = field(default_factory=dict)               # reads that belong to every question with these words, whatever their score
+    exactly: tuple = ()                                    # (regex, tools): a read question like this that names no guest gets these tools and no others
+    replaced: dict = field(default_factory=dict)           # raw tool -> the tool made from it here; the raw one is not offered while that one exists
+    values: dict = field(default_factory=dict)             # (tool, argument) -> the values the system accepts, where the tool only hints at them
     empty_means: str = ""                                  # what the model is told when a list comes back empty
     guarded: frozenset = frozenset()                       # tools refused on a protected workflow
     recipes_only: bool = False                             # its own write tools are refused; only the recipes change it
     monitors: bool = False                                 # it knows what is wrong in the lab
     overview: tuple = ()                                   # reads that answer "is anything wrong?" when nothing monitors the lab
+    happened: tuple = ()                                   # the same for "what happened last night?": what is true now says little about it
 
 
 def _deny(reason, *names):
     return {n: reason for n in names}
 
+
+_RECENT = "pve_recent_tasks_and_backups"                   # made in recent.py
+_BACKUP = r"\bback(ed|ing)? ?ups?\b|\bvzdump\b"
 
 ADDONS = (
     Addon(
@@ -39,10 +46,15 @@ ADDONS = (
         things="container|ct|lxc|vm|guest|snapshot|storage|backup",
         # "stop" means a clean shutdown; the hard stop is like pulling the plug
         only_if_asked={n: r"\b(force[ds]?|forcibly|kill|hard (stop|off))\b" for n in ("pve_stop_qemu_vm", "pve_stop_lxc_container")},
-        also={"pve_list_tasks": r"\bback(ed|ing)? ?ups?\b|\bvzdump\b"},        # backup FILES can be invisible to the token, backup RUNS are tasks
+        also={n: _BACKUP for n in (_RECENT, "pve_list_tasks", "pve_list_storage_content")},        # backup FILES can be invisible to the token, backup RUNS are tasks
+        exactly=(rf"(?!.*\bwhy\b)(?=.*({_BACKUP}))(?=.*\b(ran|run|runs|last|latest|recent(ly)?|when|work(ed|ing)?|fail(ed|s|ing|ures?)?|succeed(ed)?|success(ful)?|finish(ed)?|ok|errors?|"
+                 r"tonight|night|today|yesterday|week)\b)", (_RECENT, "pve_list_tasks", "pve_list_backup_jobs")),
+        replaced={"pve_list_tasks": _RECENT},
+        values={("pve_list_storage_content", "content"): ("backup", "images", "rootdir", "iso", "vztmpl", "snippets")},
         empty_means=("EMPTY LIST. This does not prove that there are none: Proxmox also answers with an empty list when the token may not see the items. "
-                     "Say that you see none and that it may be a missing permission. For backups, look at the vzdump tasks."),
-        overview=("pve_list_cluster_resources", "pve_list_tasks", "pve_get_node_status", "pve_get_cluster_status"),
+                     "Say that you see none and that it may be a missing permission. For backups, look at the backup runs in the recent tasks."),
+        happened=(_RECENT, "pve_list_tasks", "pve_list_cluster_resources"),
+        overview=("pve_list_cluster_resources", _RECENT, "pve_list_tasks", "pve_get_node_status", "pve_get_cluster_status"),
         deny={
             # never delete guests or storage (also their snapshots: deleting or rolling back destroys guest data)
             **_deny("guests are never deleted", "pve_delete_qemu_vm", "pve_delete_lxc_container"),
@@ -101,6 +113,11 @@ def monitored(servers):
 def about(servers):
     """The servers in the words the prompt uses, in a fixed order."""
     return "; ".join(a.about for a in ADDONS if a.name in servers)
+
+
+def values(tool, argument):
+    addon = BY_NAME.get(tool.server)
+    return addon.values.get((tool.name, argument), ()) if addon else ()
 
 
 def empty_means(server):

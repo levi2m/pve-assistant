@@ -4,7 +4,7 @@ import re
 from collections import Counter
 
 from . import guests as guest_names
-from .addons import ADDONS, BY_NAME, CORE, THINGS, monitored
+from .addons import ADDONS, BY_NAME, CORE, THINGS, monitored, values
 from .config import CFG, MAX_TOOLS, PER_SERVER_CAP
 
 STOP = set("a an the of to in on for and or is are was were be do does did i me my you your it its this that what which who how why when where there any all can could would should please show tell give get with from at by as about has have had not no yes".split())
@@ -79,6 +79,7 @@ class BM25:
 HIDDEN_UNLESS = {n: rx for a in ADDONS for n, rx in a.hidden_unless.items()}
 ONLY_IF_ASKED = {n: rx for a in ADDONS for n, rx in a.only_if_asked.items()}
 ALSO = {n: rx for a in ADDONS for n, rx in a.also.items()}
+REPLACED = {n: by for a in ADDONS for n, by in a.replaced.items()}
 DENY_NAMES = {n: why for a in ADDONS for n, why in a.deny.items()}
 
 
@@ -135,7 +136,7 @@ def slim(key, tool, max_optional=5):
     optional = [k for k in props if k not in required and k not in SLIM_DROP][:max_optional]
     return {"type": "function", "function": {
         "name": key, "description": _first_sentence(tool.description, 170),
-        "parameters": {"type": "object", "properties": {k: _slim_prop(props[k]) for k in required + optional}, "required": required}}}
+        "parameters": {"type": "object", "properties": {k: {**_slim_prop(props[k]), **({"enum": list(v)} if (v := values(tool, k)) else {})} for k in required + optional}, "required": required}}}
 
 
 # ---------------------------------------------------------------- selection
@@ -199,7 +200,11 @@ class Gate:
             return []
         if [w for w in re.findall(r"[a-z0-9]+", question.lower()) if len(w) > 1 and w not in STOP and w not in FILLER and not OVERVIEW.fullmatch(w)]:
             return []
-        return [n for a in ADDONS if a.name in self.servers for n in a.overview if n in self.tools]
+        return self.there(n for a in ADDONS if a.name in self.servers for n in (a.happened if re.search(r"\bhappen", question, re.I) else a.overview))
+
+    def there(self, names):
+        """Those of these tools that exist, without a raw one whose better version is there too."""
+        return [n for n in names if n in self.tools and REPLACED.get(n) not in self.tools]
 
     def select(self, question, k=MAX_TOOLS, action_from=None):
         question, action_from = self.power_words(question), action_from and self.power_words(action_from)
@@ -218,6 +223,10 @@ class Gate:
         delete_from = delete_scope(ask, hinted) if DELETE_WORDS.search(ask) else None      # None: not a delete question
         if not wants_action and (general := self.overview(question)):
             return general[:k], sorted(hinted), wants_action
+        if not wants_action and hinted <= {CORE} and not self.guests_in(question):
+            for a in ADDONS:
+                if a.name in self.servers and a.exactly and re.match(a.exactly[0], question, re.I | re.S) and (only := self.there(a.exactly[1])):
+                    return only, [a.name], wants_action
         if not found and hinted <= {CORE}:           # an id or a node name that Proxmox reported
             by_id, nodes = self.guests_in(question), self.nodes_in(question)
             hinted |= {CORE} if by_id or nodes else set()
@@ -240,7 +249,7 @@ class Gate:
                 continue
             if hinted and t.server not in hinted:
                 continue                 # the question names a server: do not tempt the model with the others
-            if t.name in DENY_NAMES or raw_write(t):
+            if t.name in DENY_NAMES or raw_write(t) or REPLACED.get(t.name) in self.tools:
                 continue
             if found and t.server == CORE and not t.read_only and not guest_names.write_fits(t.name, ask, found):
                 continue                 # a guest's name gives no more than the verb asks for

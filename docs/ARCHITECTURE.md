@@ -54,7 +54,9 @@ To add a server: one entry in `addons.py`, its table in the config file, and cas
 | `config.py` | one TOML file for everything lab-specific; secrets only in env files next to it |
 | `addons.py` | what each tool server brings with it: routing words, what lives on it, blocked tools, prompt text; the rule for `/health` |
 | `guests.py` | guest names from Proxmox: who is named in a question, and which changes fit |
-| `registry.py` | starts the MCP servers (stdio children, or HTTP), indexes every tool with its schema and read/write annotation, registers the Zabbix recipes as virtual tools |
+| `registry.py` | starts the MCP servers (stdio children, or HTTP), indexes every tool with its schema and read/write annotation, registers the task summary and the Zabbix recipes as virtual tools; dry-run and the count of changes |
+| `changes.py` | what became of a change that was sent: done, refused or unknown |
+| `recent.py` | what ran lately on all nodes, backups first, counted in code: about 1,000 characters instead of 10,000 of raw task lists |
 | `gate.py` | per request: BM25 + synonyms + server routing choose 6–8 tools; hides write tools unless the question has an action verb; deny list and delete-mode rules; slims schemas; `check_call` re-validates every call |
 | `loop.py` | system prompt, Ollama chat, tool execution, hidden-argument injection (`limit`), result compaction, Proxmox task verification, one-change rule, dry-run mode |
 | `recipes.py` | ten flat, name-based Zabbix operations built on the *existing* Zabbix MCP tools (no second route to Zabbix) |
@@ -71,9 +73,9 @@ To add a server: one entry in `addons.py`, its table in the config file, and cas
 1. The message arrives (Telegram or API) and waits its turn; slash commands are handled by code.
 2. The gate chooses 6–8 tools from ~470 and hides write tools unless a change was asked for.
 3. The model picks a tool; code checks the arguments, the deny list and the one-change rule, and adds hidden arguments itself.
-4. The tool server calls the real system; the result is cut to **whole rows with the total stated**.
+4. The tool server calls the real system; the result is cut to **whole rows with the total stated**. The results of one turn share one limit, because reading them is what takes a CPU longest.
 5. A Proxmox change is awaited (Proxmox only *starts* a task) and reported as it really ended.
-6. The answer returns; the exchange is saved with secrets removed.
+6. The answer returns; the exchange is saved with secrets removed. If the model is too slow after the tools have answered, the answer is what the tools said.
 
 ## An alert, step by step
 

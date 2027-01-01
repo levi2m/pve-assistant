@@ -17,7 +17,7 @@ from .jsonutil import _find_json
 from .memory import Memory
 from .timers import Timers
 from .transcript import Transcript
-from .config import LIST_ROWS, MAX_STEPS, MODEL, OLLAMA, RESULT_CHARS, SERVERS, TZ, get
+from .config import LIST_ROWS, MAX_STEPS, MODEL, MODEL_TIMEOUT_S, OLLAMA, RESULT_CHARS, SERVERS, TZ, get
 
 _LAB = get("lab", "description", "")                       # e.g. "The Proxmox nodes are named pve1 and pve2."
 PROTECTED_PREFIXES = tuple(get("n8n", "protected_workflow_prefixes", []))
@@ -62,7 +62,7 @@ LABEL_KEYS = ["name", "storage", "volid", "sid", "host", "hostname", "severity_l
               "total", "disk", "maxdisk", "starttime", "endtime", "ctime", "schedule", "enabled", "image", "mac", "ip", "ipv4", "up", "online", "proto", "device",
               "time", "clock_local", "started_at", "uptime_s", "size_gb", "size_mb", "size", "cpu", "mem", "maxmem", "tags", "id"]
 COLUMNS = 7
-BYTES = {"avail", "used", "total", "disk", "maxdisk", "mem", "maxmem", "size"}
+BYTES = {"avail", "free", "used", "total", "disk", "maxdisk", "mem", "maxmem", "size"}
 TIMES = {"starttime", "endtime", "ctime", "snaptime"}
 
 
@@ -134,30 +134,42 @@ def render_lists(data):
     return head, table(rows).split("\n"), ("other fields: " + json.dumps(rest, separators=(",", ":"), default=str)) if rest else ""
 
 
-def compact(text):
+def readable(x):
+    """Sizes and times in words, also inside nested results, and a processor line that cannot be misread."""
+    if isinstance(x, list):
+        return [readable(v) for v in x]
+    if not isinstance(x, dict):
+        return x
+    if {"cpus", "cores", "sockets"} <= set(x):
+        return f"{x['cpus']} logical CPUs ({x['sockets']} socket(s) with {x['cores']} cores each)" + (f", {x['model']}" if x.get("model") else "")
+    return {k: readable(v) if isinstance(v, (dict, list)) else _cell(k, v) if k in BYTES | TIMES else v for k, v in x.items()}
+
+
+def compact(text, limit=RESULT_CHARS):
     """Shrink a tool result for the model without ever cutting data mid-way: strip banners, drop nulls,
     then keep as many whole rows as fit and say how many exist. Never returns a silently partial list."""
     prefix, data = _find_json(text)
     if data is None:
-        return text if len(text) <= RESULT_CHARS else text[:RESULT_CHARS] + f"...[TEXT CUT: {len(text) - RESULT_CHARS} more chars not shown]"
+        return text if len(text) <= limit else text[:limit] + f"...[TEXT CUT: {len(text) - limit} more chars not shown]"
     data = _clean(data)
     note = "(untrusted tool data)\n" if prefix else ""
     rendered = render_lists(data)
     if rendered is not None:
         head, lines, tail = rendered
         keep, size = 0, len(head) + len(tail)
-        while keep < len(lines) and (keep < 2 or size + len(lines[keep]) < RESULT_CHARS):
+        while keep < len(lines) and (keep < 2 or size + len(lines[keep]) < limit):
             size += len(lines[keep]) + 1
             keep += 1
         cut = f"[SHOWING {keep} OF {len(lines)} rows; the TOTAL line is the real count - tell the user]" if keep < len(lines) else ""
         return note + "\n".join(x for x in (head, *lines[:keep], tail, cut) if x)
+    data = readable(data)
     dump = lambda d: json.dumps(d, separators=(",", ":"), default=str)  # noqa: E731
     out = dump(data)
-    if len(out) <= RESULT_CHARS:
+    if len(out) <= limit:
         return note + out
     total, path = _largest_list(data)
     if total == 0:
-        return note + out[:RESULT_CHARS] + f"...[CUT: {len(out) - RESULT_CHARS} more chars not shown]"
+        return note + out[:limit] + f"...[CUT: {len(out) - limit} more chars not shown]"
     keep = min(total, LIST_ROWS)
     while keep > 1:
         view = data
@@ -166,13 +178,13 @@ def compact(text):
         else:
             view = data[:keep]
         out = dump(view)
-        if len(out) <= RESULT_CHARS:
+        if len(out) <= limit:
             break
         keep = max(1, keep * 2 // 3)
     return note + f"[SHOWING {keep} OF {total} ITEMS - the rest are not shown, say so in your answer] " + out
 
 
-def chat(messages, tools, num_ctx=8192, num_predict=400, timeout=180):
+def chat(messages, tools, num_ctx=8192, num_predict=400, timeout=MODEL_TIMEOUT_S):
     body = {"model": MODEL, "messages": messages, "stream": False, "think": False, "keep_alive": "24h",
             "options": {"num_ctx": num_ctx, "num_predict": num_predict, "temperature": 0.1}}
     if tools:
@@ -230,7 +242,17 @@ def typed(tool, args):
                 pass
         elif want == "string" and isinstance(v, (int, float)) and not isinstance(v, bool):
             out[k] = str(v)
+        if tool.read_only and isinstance(v, str) and (ok := addons.values(tool, k)) and v not in ok:       # "backups" -> "backup"; "all" -> no filter
+            near = [x for x in ok if x.rstrip("s") == v.strip().lower().rstrip("s")]
+            out.pop(k) if not near else out.update({k: near[0]})
     return out
+
+
+def unworded(results, error):
+    """The answer when the model fails after the tools have answered: what they said, in code's words. A change that was made must not go unsaid."""
+    slow = isinstance(getattr(error, "reason", error), TimeoutError)
+    head = "The model was too slow to put this into words" if slow else "The model stopped answering"
+    return head + ", so here is what the tools said:\n" + "\n".join(f"{name}: {text[:1500]}" for name, text in results[-3:])
 
 
 UPID = re.compile(r"UPID:[^\s]+")
@@ -333,11 +355,20 @@ class Agent:
         for past_q, past_a in (history or [])[-3:]:
             msgs += [{"role": "user", "content": past_q}, {"role": "assistant", "content": past_a[:600]}]
         msgs.append({"role": "user", "content": question})
+        results = []               # what the tools answered, in case the model does not get to say it
         steps, outcome, answer, changes = 0, "ok", "", []
         CHANGES.set(changes)       # the registry notes here every change it sends, whatever became of it
         while True:
             use_tools = tools if steps < MAX_STEPS else None
-            msg, p_tok, e_tok = await asyncio.to_thread(chat, msgs, use_tools)
+            try:
+                msg, p_tok, e_tok = await asyncio.to_thread(chat, msgs, use_tools)
+            except OSError as e:       # too slow, or gone. Without any result there is nothing to say; with one, it must not be lost
+                if not results:
+                    raise
+                trace(f"model: {type(e).__name__}: {e}")
+                outcome, answer = "model-failed", unworded(results, e)
+                self._tr.event("model", error=f"{type(e).__name__}: {str(e)[:150]}")
+                break
             trace(f"model: prompt={p_tok} gen={e_tok} calls={[c['function']['name'] for c in msg.get('tool_calls', [])]}")
             calls = msg.get("tool_calls") or []
             self._tr.event("model", prompt_tokens=p_tok, gen_tokens=e_tok, text=msg.get("content") or "", tool_calls=[{"name": c["function"]["name"], "args": c["function"].get("arguments")} for c in calls])
@@ -346,7 +377,9 @@ class Agent:
                 break
             steps += 1
             msgs.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
-            for c in calls:
+            left = RESULT_CHARS            # shared by the results of one turn: three long lists at once took a CPU longer to read than any limit
+            for i, c in enumerate(calls):
+                room = max(600, left // (len(calls) - i))
                 name, args = c["function"]["name"], c["function"].get("arguments") or {}
                 t1, sent = time.time(), len(changes)
                 if name not in picked:
@@ -360,7 +393,7 @@ class Agent:
                 else:
                     try:
                         is_err, text = await self.reg.call(name, args)
-                        result, ok, note = compact(text), not is_err, ""
+                        result, ok, note = compact(text, room), not is_err, ""
                         if text == DRY_RUN:
                             result, note = DRY_RUN + " Tell the user this was NOT done.", "dry-run"
                         elif ok and (why := addons.empty_means(self.reg.tools[name].server)) and text.strip() in ("[]", "null", ""):
@@ -378,6 +411,8 @@ class Agent:
                 self._tr.event("tool", name=name, args=args, ok=ok, note=note, ms=ms, result=self._tr.tool_result(result))
                 trace(f"tool: {name}({json.dumps(args)[:120]}) -> {'ok' if ok else 'FAIL'} {len(result)} chars {ms} ms {note}")
                 msgs.append({"role": "tool", "tool_name": name, "content": result})
+                results.append((name, result))
+                left -= len(result)
             if steps >= MAX_STEPS:
                 outcome = "step-limit"
         self.audit.finish(rid, answer, steps, int((time.time() - t0) * 1000), outcome)

@@ -342,7 +342,7 @@ def test_backup_questions_also_get_the_task_list():
 def test_an_empty_list_from_proxmox_is_not_reported_as_none():
     reg = reg_with(PVE, pve=lambda *_a: "[]")
     seen, _ = ask(reg, "are there backups of container 105?", ("pve_list_storage_content", {}))
-    assert "does not prove that there are none" in seen[0] and "vzdump" in seen[0], seen
+    assert "does not prove that there are none" in seen[0] and "backup runs" in seen[0], seen
 
 
 # ------------------------------------------------------------------ 7. a power cut while saving
@@ -589,3 +589,204 @@ def test_docker_cpu_is_measured_now():
         assert json.loads(docker_mcp.docker_container_stats("web"))["cpu_percent"] == 20.0
     finally:
         back()
+
+
+# ------------------------------------------------------------------ a slow computer: short results, and no lost answers
+NOW = 1_798_830_000
+
+
+def task(node, kind, hours_ago, status="OK", guest="", minutes=5):
+    start = int(NOW - hours_ago * 3600)
+    return {"upid": f"UPID:{node}:{start}:{kind}:{guest}:", "node": node, "type": kind, "id": guest, "user": "root@pam", "starttime": start,
+            **({"endtime": start + minutes * 60, "status": status} if status else {})}
+
+
+def lab_night():
+    """Three nodes as on a real night: a backup each, package list updates, a guest that moved, and a lot of console noise."""
+    nodes = {n: [task(n, "vncproxy", h / 8, guest="105") for h in range(1, 160)] + [task(n, "vzdump", 14), task(n, "aptupdate", 12), task(n, "vzdump", 14 + 24)] for n in ("pve1", "pve2", "pve3")}
+    nodes["pve1"].append(task("pve1", "vzmigrate", 18, guest="100"))
+    return nodes
+
+
+def task_reg(nodes, **extra):
+    """A Proxmox with these task lists. `extra` holds answers for single nodes."""
+    def answer(tool, args):
+        if tool == "pve_list_nodes":
+            return json.dumps([{"node": n, "status": "online"} for n in nodes])
+        if tool == "pve_list_tasks":
+            r = extra.get(args["node"]) or [t for t in nodes[args["node"]] if args.get("typefilter") in (None, t["type"])]
+            return r if isinstance(r, tuple) else json.dumps(sorted(r, key=lambda t: -t["starttime"])[:args.get("limit", 50)])
+        return "{}"
+    lists = {"pve_list_nodes": T("pve", "pve_list_nodes", "List all nodes"), "pve_list_tasks": T("pve", "pve_list_tasks", "List recent tasks on a node", props={"node": {"type": "string"}, "limit": {"type": "number"}}, required=["node"])}
+    reg = reg_with({**PVE, **lists}, pve=answer)
+    reg.add_recipes()
+    return reg
+
+
+def recent_tasks(reg, **args):
+    from pve_assistant import recent
+    real, recent.time = recent.time, types.SimpleNamespace(time=lambda: NOW)
+    try:
+        return asyncio.run(reg.call(recent.TOOL, args))
+    finally:
+        recent.time = real
+
+
+def test_last_night_is_one_short_text_from_all_nodes():
+    is_err, out = recent_tasks(task_reg(lab_night()))
+    assert not is_err and len(out) < 1500, (len(out), out)
+    assert "nodes pve1, pve2, pve3" in out and "FAILED: none" in out
+    assert "container moved: 1, failed 0" in out and "guest 100" in out and "package list update: 3, failed 0" in out and "console opened: 477" in out, out
+    last = out.split("LAST BACKUP RUN OF EACH NODE:\n")[1].split("\n")[:3]
+    assert [l.split(" on ")[1] for l in last] == ["pve1: OK", "pve2: OK", "pve3: OK"], last
+    assert "BACKUP RUNS IN THE LAST 7 DAYS: 6, failed: 0" in out
+
+
+def test_a_failed_or_old_backup_and_a_silent_node_are_named():
+    nodes = {"pve1": [task("pve1", "vzdump", 14, "job errors")], "pve2": [task("pve2", "vncproxy", h / 1000) for h in range(1, 700)] + [task("pve2", "vzdump", 40)], "pve3": [], "pve4": []}
+    _, out = recent_tasks(task_reg(nodes, pve3=(True, "GET /nodes/pve3/tasks failed: 595 No route to host")))
+    assert "FAILED: 1" in out and "job errors" in out and "upid UPID:pve1" in out, out
+    assert "on pve2: OK" in out, "a backup older than the newest 500 tasks is still found"
+    assert "pve2 had more tasks than I read" in out and "NOT READ: pve3" in out and out.count("NOT READ") == 1 and "pve4: none in its task list" in out, out
+
+
+def test_no_tasks_is_not_reported_as_a_quiet_night():
+    _, out = recent_tasks(task_reg({"pve1": []}))
+    assert "does not prove that nothing ran" in out
+
+
+def test_night_and_backup_questions_get_the_summary_not_the_raw_list():
+    reg = task_reg(lab_night())
+    g = gate(reg.tools)
+    for q in ("what happened last night?", "which backups ran last?", "did last night's backup fail?", "when was the last backup?"):
+        picked = g.select(q)[0]
+        assert picked[0] == "pve_recent_tasks_and_backups" and len(picked) <= 2 and "pve_list_storage_content" not in picked, (q, picked)
+    for q in ("is anything wrong right now?", "what tasks ran recently?", "are there backups of container 105?"):
+        picked = g.select(q)[0]
+        assert "pve_recent_tasks_and_backups" in picked and "pve_list_tasks" not in picked, (q, picked)
+    assert "pve_list_storage_content" in g.select("are there backups of container 105?")[0], "the files of one guest are another question"
+    assert reg.tools["pve_recent_tasks_and_backups"].read_only
+
+
+def test_the_results_of_one_turn_share_one_limit():
+    rows = json.dumps([{"name": f"guest{i}", "status": "running", "vmid": i, "type": "lxc", "node": "pve1", "cpu": 0.1, "mem": 2 ** 30} for i in range(200)])
+    reg = reg_with(PVE, pve=lambda *_a: rows)
+    seen, _ = ask(reg, "which guests are running?", [("pve_list_lxc_containers", {})] * 3)
+    assert len(seen) == 3 and sum(map(len, seen)) < loop.RESULT_CHARS + 600, [len(s) for s in seen]
+    assert all("TOTAL 200" in s and "running=200" in s for s in seen), "the totals stay exact"
+    seen, _ = ask(reg, "which guests are running?", [("pve_list_lxc_containers", {})])
+    assert len(seen[0]) > 3000, "one result alone keeps the whole limit"
+
+
+def slow_model(question, reg, turns):
+    """Like ask(), but the model answers `turns` and then is too slow."""
+    agent = loop.Agent.__new__(loop.Agent)
+    agent.reg, agent.gate, agent.system, agent.directory = reg, G.Gate(reg.tools), "", guests.Directory(types.SimpleNamespace(tools={}))
+    agent.audit = audit.Audit(":memory:")
+    agent.memory, agent.protected = memory.Memory(agent.audit.db), frozenset()
+    if not hasattr(type(agent), "dry_run"):
+        agent.dry_run = False
+    agent._tr = types.SimpleNamespace(event=lambda *_a, **_k: None, tool_result=lambda r: r)
+    turns = list(turns)
+
+    def chat(*_a, **_k):
+        if not turns:
+            raise TimeoutError("timed out")
+        return {"content": "", "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in turns.pop(0)]}, 1, 1
+    real, loop.chat = loop.chat, chat
+    try:
+        return asyncio.run(agent._ask(question, "test", lambda _m: None, None)), agent
+    finally:
+        loop.chat = real
+
+
+def test_a_slow_model_does_not_lose_what_the_tools_said():
+    answer, agent = slow_model("shut down container 105", reg_with(PVE, pve=lambda *_a: "Shutdown started."), [[stop(105)]])
+    assert "too slow" in answer and "Shutdown started." in answer and agent.last_outcome == "model-failed", answer
+    try:
+        slow_model("is media running?", reg_with(PVE, pve=lambda *_a: "x"), [])
+    except TimeoutError:
+        pass
+    else:
+        raise AssertionError("with nothing read there is no answer: the service must see the failure")
+
+
+def test_batch_goes_on_after_a_question_without_an_answer():
+    needs_sdk()
+    asked = []
+
+    class FakeAgent:
+        def __init__(self, _reg):
+            pass
+
+        async def refresh_protected(self):
+            pass
+
+        async def ask(self, q, **_kw):
+            asked.append(q)
+            if q == "one":
+                raise TimeoutError("timed out")
+            return "fine"
+
+    class FakeRegistry:
+        errors, tools = {}, {}
+
+        async def start(self, only=None):
+            return self
+
+        async def close(self):
+            pass
+
+    old = loop.Agent, registry.Registry, sys.argv, sys.stdin
+    loop.Agent, registry.Registry, sys.argv, sys.stdin = FakeAgent, FakeRegistry, ["x", "batch"], io.StringIO("one\ntwo\n")
+    out = io.StringIO()
+    try:
+        import runpy
+        with contextlib.redirect_stdout(out):
+            runpy.run_module("pve_assistant", run_name="__main__")
+    finally:
+        loop.Agent, registry.Registry, sys.argv, sys.stdin = old
+    assert asked == ["one", "two"] and "NOT ANSWERED: TimeoutError" in out.getvalue() and "fine" in out.getvalue(), (asked, out.getvalue())
+
+
+def test_a_guessed_filter_becomes_the_right_one_or_none():
+    tool = T("pve", "pve_list_storage_content", "", props={"node": {"type": "string"}, "storage": {"type": "string"}, "content": {"type": "string", "description": "Filter by content type"}})
+    assert loop.typed(tool, {"node": "pve1", "content": "backups"})["content"] == "backup"
+    assert "content" not in loop.typed(tool, {"node": "pve1", "content": "all"}), "no such type: show everything"
+    assert loop.typed(tool, {"node": "pve1", "content": "iso"})["content"] == "iso"
+    assert "backup" in G.slim("x", tool)["function"]["parameters"]["properties"]["content"]["enum"], "the model is told the values"
+
+
+def test_a_node_reads_in_plain_units():
+    out = loop.compact(json.dumps({"cpuinfo": {"cpus": 4, "cores": 2, "sockets": 1, "model": "Some CPU"}, "memory": {"total": 16 * 2 ** 30, "free": 2 ** 29, "used": 15 * 2 ** 30}, "uptime": 5}))
+    assert "4 logical CPUs (1 socket(s) with 2 cores each), Some CPU" in out and '"free":"512 MiB"' in out and '"used":"15.0 GiB"' in out, out
+
+
+def test_a_timeout_hangs_up_on_the_model():
+    """An abandoned request must not keep the model busy: the connection is closed, which is what stops Ollama."""
+    import socket, threading
+    srv, hung_up = socket.create_server(("127.0.0.1", 0)), []
+
+    def serve():
+        c, _ = srv.accept()
+        c.settimeout(5)
+        try:
+            while c.recv(65536):
+                pass
+            hung_up.append(True)
+        except OSError:
+            pass
+        c.close()
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    real, loop.OLLAMA = loop.OLLAMA, f"http://127.0.0.1:{srv.getsockname()[1]}"
+    try:
+        loop.chat([], None, timeout=0.3)
+        raise AssertionError("no timeout")
+    except OSError:
+        pass
+    finally:
+        loop.OLLAMA = real
+    t.join(5)
+    srv.close()
+    assert hung_up == [True]

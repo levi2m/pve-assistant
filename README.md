@@ -98,7 +98,7 @@ Measured on a real lab, 4B model (`qwen3.5:4b` via Ollama), CPU only:
 | Answer evaluation (ground truth read live, never through the model) | **31/31** and **30/31** |
 | Gate evaluation | **64/64**, no model needed |
 | Alert-engine tests (fake clock, fake Zabbix, fake Telegram) | **44/44** |
-| Answer latency | 13–60 s on CPU (about 5–6 tokens/s). Slow, honest |
+| Answer latency | 13–60 s on CPU (about 5–6 tokens/s); 70–260 s on 4 cores of a small container. Slow, honest |
 
 The run-to-run difference of one case is noise; see [docs/EVALUATION.md](docs/EVALUATION.md) for how it was measured and what the other models did.
 
@@ -170,7 +170,7 @@ You need: Proxmox VE, [Ollama](https://ollama.com) with a tool-calling model, an
 ```bash
 git clone https://github.com/levi2m/pve-assistant.git && cd pve-assistant
 python3 -m venv .venv && . .venv/bin/activate && pip install -e .
-python tests/run_all.py                     # 74 offline test functions, no lab needed
+python tests/run_all.py                     # 84 offline test functions, no lab needed
 cp deploy/config.example.toml /etc/pve-assistant/config.toml   # Proxmox on, add-ons off; then follow docs/SETUP.md
 sh scripts/build_mcp_servers.sh             # fetches the Proxmox MCP server at a pinned commit (--with-zabbix adds Zabbix)
 python -m pve_assistant gate-eval           # does the gate offer the right tools? is the deny list intact?
@@ -193,7 +193,7 @@ The full write-up is [docs/LESSONS.md](docs/LESSONS.md). A few that surprised me
 ## Honest status
 
 - Developed and evaluated on **one real lab**. The generic, configurable version in this repository was re-tested against that lab and offline, but not yet on a second, different lab.
-- **Running with Proxmox alone is new.** It is covered by offline tests, by `gate-eval` on the Proxmox server's real tool list, and by a run of the whole service against a fake Proxmox and a fake model. It has not yet run against a live Proxmox, and `answer-eval` has not been repeated since.
+- **Running with Proxmox alone is new.** It is covered by offline tests, by `gate-eval` on the Proxmox server's real tool list, and by runs on one live three-node cluster with a read-only token. In the last of those, 6 of 8 everyday questions were right; the other two (what happened last night, which backups ran last) have been reworked since and not been asked there again. `answer-eval` has not been repeated.
 - Proxmox writes (start/stop/reboot) go through the same verified path as the rest, but the evaluation does not yet include a disposable-guest end-to-end test.
 - Known gaps are tracked in [AGENTS.md](AGENTS.md#known-gaps-good-places-to-contribute): Zabbix "snooze" needs an upstream parameter, Proxmox writes have no end-to-end test on a disposable guest, Docker's API is used without a filtering proxy.
 - The Telegram-less mode is tested on a real lab for the API, status, memory and the daily review; the local undo-timer loop it relies on is unit-tested but not yet run end to end on a live lab.
