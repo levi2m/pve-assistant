@@ -8,7 +8,7 @@
 
 ## HTTP API
 
-`POST /ask {"question": "...", "session": "optional"}`, `GET /status` (both need header `X-Api-Key`), `GET /health` (no key; 503 when a tool server keeps failing – meant for Zabbix or another monitor). Rate limit 10 requests/min, 1000 characters per question. Bind it to the interface you need (`ASSISTANT_API_BIND`); without `ASSISTANT_API_KEY` the API is disabled.
+`POST /ask {"question": "...", "session": "optional"}`, `GET /status` (both need header `X-Api-Key`), `GET /health` (no key; 503 when Proxmox or more than one enabled server is not connected, or a tool server keeps failing – meant for Zabbix or another monitor). Rate limit 10 requests/min, 1000 characters per question. Bind it to the interface you need (`ASSISTANT_API_BIND`); without `ASSISTANT_API_KEY` the API is disabled.
 
 ## Files
 
@@ -31,7 +31,7 @@
 
 - Read the **nightly digest**: "answers to review" are the places where the model was probably wrong; "lab changes" is a free inventory diff; "eval candidates" are tomorrow's test cases.
 - After a Proxmox/Zabbix/MCP upgrade: `gate-eval` (deny list still complete?), then `answer-eval`.
-- After a new guest or container: add its name to `[hints]` so questions about it are routed.
+- A new guest is known by name within a minute; `/status` shows how many are. Add to `[hints]` only Docker container names and guests whose name is an ordinary word.
 - Open undo timers (`/status`) are things the assistant disabled and will re-enable; they survive restarts.
 
 ## Backups

@@ -33,11 +33,27 @@ One small local model answers questions and changes the lab only through tool se
    (token)     (narrow role) (see SAFETY)               (read-only login)
 ```
 
+## Core and add-ons
+
+Proxmox is the core; every other tool server is an add-on. Everything the code knows about a server is one entry in `addons.py`: the words that route to it, what can be deleted on it, which of its tools are blocked, and how the prompt describes it.
+
+- **Not set up:** its everyday words ("problem", "event") stop counting, so "any problems?" reaches Proxmox. Its own name still counts, so "restart nginx in docker" offers nothing instead of a restart on Proxmox.
+- **Set up but down:** its words keep counting, so a question about problems is not quietly answered from Proxmox while Zabbix is unreachable.
+- **Blocked actions** hold for every server at all times, set up or not.
+- **Nothing monitors the lab:** a general question ("is anything wrong?") gets the Proxmox overview tools, and the prompt tells the model not to claim more than it looked at.
+- **Alerts, recipes and undo timers** need the Zabbix add-on.
+
+To add a server: one entry in `addons.py`, its table in the config file, and cases in `gate_eval.py`.
+
+**Guest names** are read from Proxmox (at most once a minute) and used for two things: routing, and one line that tells the model the id, type and node of a guest you named. A name alone never brings up a delete tool, and a change must match the verb and the kind of guest: "restart media" offers the LXC reboot and no other change. Names that are ordinary words ("backup") are skipped; use `[hints]` for those.
+
 ## Components
 
 | Module | Responsibility |
 |---|---|
 | `config.py` | one TOML file for everything lab-specific; secrets only in env files next to it |
+| `addons.py` | what each tool server brings with it: routing words, what lives on it, blocked tools, prompt text; the rule for `/health` |
+| `guests.py` | guest names from Proxmox: who is named in a question, and which changes fit |
 | `registry.py` | starts the MCP servers (stdio children, or HTTP), indexes every tool with its schema and read/write annotation, registers the Zabbix recipes as virtual tools |
 | `gate.py` | per request: BM25 + synonyms + server routing choose 6–8 tools; hides write tools unless the question has an action verb; deny list and delete-mode rules; slims schemas; `check_call` re-validates every call |
 | `loop.py` | system prompt, Ollama chat, tool execution, hidden-argument injection (`limit`), result compaction, Proxmox task verification, one-change rule, dry-run mode |

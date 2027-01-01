@@ -4,7 +4,7 @@ Instructions for AI coding agents (and humans in a hurry) working in this reposi
 
 ## What this project is
 
-A small-model (4B, CPU) assistant for a Proxmox lab monitored by Zabbix. It talks to the lab only through MCP tool servers. **Code decides what the model may see and do**; the model only chooses among a few well-described tools. Package: `src/pve_assistant/`. Thin MCP servers: `mcp_servers/`. Setup scripts: `scripts/`. Deploy templates: `deploy/`. Tests: `tests/`.
+A small-model (4B, CPU) assistant for a Proxmox lab. Proxmox is the core; Zabbix, Docker, Ollama, OpenWrt and n8n are add-ons and the assistant must work without any of them. It talks to the lab only through MCP tool servers. **Code decides what the model may see and do**; the model only chooses among a few well-described tools. Package: `src/pve_assistant/`. Thin MCP servers: `mcp_servers/`. Setup scripts: `scripts/`. Deploy templates: `deploy/`. Tests: `tests/`.
 
 ## Commands
 
@@ -21,7 +21,7 @@ python -m compileall -q src mcp_servers scripts tests
 ## Hard rules
 
 1. **Nothing lab-specific in the repository.** No real hostnames, IP addresses, guest or container ids, node names, chat ids, e-mail addresses, timezones, tokens, passwords, keys, or screenshots/logs from a real lab. Use placeholders: `pve1`, `web01`, `192.0.2.x` (documentation range), `example.net`. Everything that differs per lab goes in the TOML config (`deploy/config.example.toml`); secrets go in env files that are git-ignored (`*.env`, `config.toml`, `zabbix-mcp.toml`). A fixture that needs a secret-shaped string builds it at run time (see `tests/test_building_blocks.py`).
-2. **Never weaken a safety invariant** to make a test or a demo pass. They are listed in `docs/SAFETY.md`; the ones that matter most: the deny list (`DENY_NAMES` in `gate.py`), raw Zabbix write tools hidden and refused, one successful change per request, delete-mode filtering, recipe guards (protected hosts, secret-looking macros), memory refuses instruction-like text, dry-run never executes. Changing, adding to or removing any of them is a decision for the owner: propose it, do not slip it into an unrelated change.
+2. **Never weaken a safety invariant** to make a test or a demo pass. They are listed in `docs/SAFETY.md`; the ones that matter most: the deny list (`deny` in `addons.py`, `DENY_NAMES` in `gate.py`), raw Zabbix write tools hidden and refused, one successful change per request, delete-mode filtering, recipe guards (protected hosts, secret-looking macros), memory refuses instruction-like text, dry-run never executes. Changing, adding to or removing any of them is a decision for the owner: propose it, do not slip it into an unrelated change.
 3. **No new write power without the owner.** A new tool that changes a system, a wider Zabbix role method list, a bigger Proxmox privilege, a new server enabled by default: ask first.
 4. **The model is not a security boundary.** Put any rule that matters in code (gate, `check_call`, recipes, the systems' own permissions), never only in the prompt.
 5. **Never print, log, commit or paste secrets.** Not in output, not in test fixtures, not in docs. If one shows up anywhere, say so and tell the owner to rotate it (`docs/SECRETS.md`).
@@ -35,7 +35,8 @@ python -m compileall -q src mcp_servers scripts tests
 
 - Python >= 3.11, standard library first; the only dependency is `mcp` (pinned in `pyproject.toml`). Keep modules small; put decisions in pure functions that tests can call with a fake clock (see `alerts.py`).
 - Match the surrounding style: comment density, naming, idiom. Docstrings state intent and the reason for a non-obvious rule; do not narrate the obvious.
-- Lab-specific names reach the code only through `config.py` (`get(...)`). Routing words for a lab's guests go in `[hints]` with `\b` word boundaries.
+- Lab-specific names reach the code only through `config.py` (`get(...)`). Guest names are read from Proxmox (`guests.py`); other routing words go in `[hints]` with `\b` word boundaries.
+- What the code knows about one tool server goes in its entry in `addons.py`, not in an `if server == ...` elsewhere.
 - Errors from a tool server or API must reach the user. Never turn an error into an empty result.
 - Anything the model receives must be bounded: whole rows with an exact `TOTAL`, never cut mid-data, no numeric side fields that a small model will add together.
 - Free optional arguments are the main source of wrong answers from a 4B model: hide or sanitise them in code (`SLIM_DROP`, hidden `limit`).
@@ -47,7 +48,7 @@ python -m compileall -q src mcp_servers scripts tests
 - **Positive controls:** a scanner or check that finds nothing must be shown to find a planted sample.
 - Keep tuned and held-out question sets separate; after fixing a held-out miss, write new held-out cases.
 - A difference of one case between two identical runs is noise; repeat before concluding.
-- When you change `gate.py`, `recipes.py` or `alerts.py`, add or adjust an offline test in the same change.
+- When you change `gate.py`, `addons.py`, `guests.py`, `recipes.py` or `alerts.py`, add or adjust an offline test in the same change.
 - Report results honestly: what ran, what passed, what you could not run.
 
 ## Third-party servers
@@ -62,6 +63,7 @@ python -m compileall -q src mcp_servers scripts tests
 
 ## Known gaps (good places to contribute)
 
+- Running with Proxmox alone has not been tried on a live lab. Without Zabbix there are no alerts, and no tool reads disk health or pending updates.
 - Zabbix "snooze" needs `suppress_until`, which the Zabbix MCP's `event_acknowledge` does not expose.
 - The Proxmox write path (start/stop/reboot) has no disposable-guest end-to-end test in the evaluation.
 - Docker's remote API is used unauthenticated; a filtering proxy would be safer.

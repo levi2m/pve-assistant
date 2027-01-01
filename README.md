@@ -8,6 +8,8 @@
 
 Ask it about your lab in Telegram (or over a LAN-only HTTP API). It makes **one reversible change per request**, tells you about problems before you open a dashboard, and **physically cannot delete a guest, touch a backup, or run a raw Zabbix write**, because those rules live in code, not in a prompt.
 
+**Proxmox is all it needs.** Zabbix, Docker, Ollama, OpenWrt and n8n are add-ons: switch on the ones you run.
+
 [![CI](https://github.com/levi2m/pve-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/levi2m/pve-assistant/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
@@ -134,11 +136,12 @@ The deny list covers deleting guests, storage and snapshots; snapshot rollback; 
 
 ```
   Telegram ◀──▶ bridge ┐                    ┌─ pve     (Proxmox MCP)
-  HTTP API ───────────┘                    ├─ zabbix  (Zabbix MCP)
-         queue, one request at a time      ├─ docker  (thin MCP in this repo)
-              │                            ├─ ollama  (thin MCP in this repo)
-            GATE  picks 6-8 of 400+ tools  ├─ openwrt (thin MCP in this repo, read-only)
-              │                            └─ n8n     (optional, off by default)
+  HTTP API ───────────┘                    │  add-ons, each one optional:
+         queue, one request at a time      ├─ zabbix  (Zabbix MCP: alerts, recipes, undo)
+              │                            ├─ docker  (thin MCP in this repo)
+            GATE  picks 6-8 of 400+ tools  ├─ ollama  (thin MCP in this repo)
+              │                            ├─ openwrt (thin MCP in this repo, read-only)
+              │                            └─ n8n     (read SAFETY.md first)
             LOOP  model ⇄ tools, ≤4 steps, one change per request
               │
           RECIPES (Zabbix operations)   ALERTS (Zabbix poller)   NIGHTLY review   MEMORY
@@ -147,6 +150,8 @@ The deny list covers deleting guests, storage and snapshots; snapshot rollback; 
 Plain Python on the MCP SDK; tool servers are separate stdio processes, so the assistant reaches Proxmox and Zabbix by no route other than their MCP servers. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## What it can do
+
+With Proxmox alone you get the questions and changes about guests, nodes, storage, tasks and backup jobs, guest names read from Proxmox, the nightly review and the memory. "Is anything wrong?" is then answered from guest and node states and recent tasks: that is a look, not monitoring. Alerts, the Zabbix operations and the undo timers come with the Zabbix add-on.
 
 - **Ask:** guests and their state, storage, Zabbix problems and hosts, Docker containers, Ollama models, router WAN/Wi-Fi/devices, n8n workflows.
 - **Change (one per request):** start / stop / reboot Proxmox guests; Docker start / stop / restart; ten flat Zabbix operations: acknowledge, comment, change severity, close, enable/disable host/item/trigger with undo timer, set a macro (secret-looking names refused), change host-group membership.
@@ -160,18 +165,19 @@ Delete guests or storage · touch backups or backup jobs · change users, tokens
 
 ## Quick start
 
-You need: Proxmox VE, Zabbix 7.0+ (developed against 8.0), [Ollama](https://ollama.com) with a tool-calling model, a Telegram bot, and somewhere to run it (an LXC with Python 3.11+, Node 20+, ~1 GB RAM; 4–8 GB for the model).
+You need: Proxmox VE, [Ollama](https://ollama.com) with a tool-calling model, and somewhere to run it (an LXC with Python 3.11+, Node 20+, ~1 GB RAM; 4–8 GB for the model). Optional: Zabbix 7.0+ (developed against 8.0) for alerts, a Telegram bot, and the other add-ons.
 
 ```bash
 git clone https://github.com/levi2m/pve-assistant.git && cd pve-assistant
-python tests/run_all.py                     # 28 offline test functions, no lab needed
-cp deploy/config.example.toml /etc/pve-assistant/config.toml   # then follow docs/SETUP.md
-sh scripts/build_mcp_servers.sh             # fetches the two third-party MCP servers at pinned commits
+python3 -m venv .venv && . .venv/bin/activate && pip install -e .
+python tests/run_all.py                     # 42 offline test functions, no lab needed
+cp deploy/config.example.toml /etc/pve-assistant/config.toml   # Proxmox on, add-ons off; then follow docs/SETUP.md
+sh scripts/build_mcp_servers.sh             # fetches the Proxmox MCP server at a pinned commit (--with-zabbix adds Zabbix)
 python -m pve_assistant gate-eval           # does the gate offer the right tools? is the deny list intact?
 python -m pve_assistant ask "which guests are running?"
 ```
 
-Start in **dry-run** (`ASSISTANT_DRYRUN=1`): writes are logged, never executed, and the answer says nothing was done. [docs/SETUP.md](docs/SETUP.md) walks through least-privilege tokens, the narrow Zabbix role, Telegram, systemd and going live.
+Start in **dry-run** (`ASSISTANT_DRYRUN=1`): writes are logged, never executed, and the answer says nothing was done. [docs/SETUP.md](docs/SETUP.md) walks through the least-privilege token, systemd and going live, then the add-ons: the narrow Zabbix role, Telegram and the rest.
 
 ## What I learned (the part worth reading even if you never run it)
 
@@ -186,7 +192,8 @@ The full write-up is [docs/LESSONS.md](docs/LESSONS.md). A few that surprised me
 
 ## Honest status
 
-- Developed and evaluated on **one real lab**. The generic, configurable version in this repository was re-tested against that lab and offline, but not yet on a second, different lab. Expect to tune `[hints]` for your guest names.
+- Developed and evaluated on **one real lab**. The generic, configurable version in this repository was re-tested against that lab and offline, but not yet on a second, different lab.
+- **Running with Proxmox alone is new.** It is covered by offline tests, by `gate-eval` on the Proxmox server's real tool list, and by a run of the whole service against a fake Proxmox and a fake model. It has not yet run against a live Proxmox, and `answer-eval` has not been repeated since.
 - Proxmox writes (start/stop/reboot) go through the same verified path as the rest, but the evaluation does not yet include a disposable-guest end-to-end test.
 - Known gaps are tracked in [AGENTS.md](AGENTS.md#known-gaps-good-places-to-contribute): Zabbix "snooze" needs an upstream parameter, Proxmox writes have no end-to-end test on a disposable guest, Docker's API is used without a filtering proxy.
 - The Telegram-less mode is tested on a real lab for the API, status, memory and the daily review; the local undo-timer loop it relies on is unit-tested but not yet run end to end on a live lab.
@@ -196,7 +203,7 @@ The full write-up is [docs/LESSONS.md](docs/LESSONS.md). A few that surprised me
 
 | Path | What |
 |---|---|
-| `src/pve_assistant/` | `gate.py`, `loop.py`, `recipes.py`, `alerts.py`, `service.py` (Telegram + API), `nightly.py`, `memory.py`, `timers.py`, `registry.py`, `config.py` |
+| `src/pve_assistant/` | `addons.py` (what each server brings: words, blocked actions), `guests.py` (guest names from Proxmox), `gate.py`, `loop.py`, `recipes.py`, `alerts.py`, `service.py` (Telegram + API), `nightly.py`, `memory.py`, `timers.py`, `registry.py`, `config.py` |
 | `src/pve_assistant/gate_eval.py`, `answer_eval.py` | the two evaluation harnesses |
 | `mcp_servers/` | thin MCP servers for Docker, Ollama/Open WebUI and OpenWrt (read-only) |
 | `scripts/` | Zabbix role / health item / safety net, disposable Zabbix fixture, third-party build, router login, repository scanner |
@@ -207,7 +214,7 @@ The full write-up is [docs/LESSONS.md](docs/LESSONS.md). A few that surprised me
 
 ## Contributing
 
-Issues and PRs welcome, especially: a second lab's `[hints]` and results, more evaluation cases, a filtering proxy for Docker's API, and fixes for the known gaps. Read [AGENTS.md](AGENTS.md) first: nothing lab-specific or secret goes in the repo (`scripts/scan_repo.py` checks), and safety invariants don't get weakened to make a test pass.
+Issues and PRs welcome, especially: results from a second lab, above all one with Proxmox alone, more evaluation cases, a filtering proxy for Docker's API, and fixes for the known gaps. Read [AGENTS.md](AGENTS.md) first: nothing lab-specific or secret goes in the repo (`scripts/scan_repo.py` checks), and safety invariants don't get weakened to make a test pass.
 
 ## Third-party software and credits
 

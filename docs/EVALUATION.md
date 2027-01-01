@@ -8,7 +8,7 @@ Three kinds of check, from cheapest to most expensive. Run the first two after e
 python tests/run_all.py          # or: python -m pytest tests
 ```
 
-Gate mechanics on a toy tool table (reads vs. writes, deny list, delete mode, raw writes hidden, schema slimming, protected workflows); the alert engine with a fake clock, a fake Zabbix and a fake Telegram (44 checks: severities, persistence, quiet hours, baseline, flapping, bursts, hourly cap, reminders, resolved notices, Zabbix outage); result compaction never cutting mid-row; redaction of secrets; memory refusing instructions; undo timers; the alert's Details button from press to answer; configuration loading.
+Gate mechanics on a toy tool table (reads vs. writes, deny list, delete mode, raw writes hidden, schema slimming, protected workflows); the alert engine with a fake clock, a fake Zabbix and a fake Telegram (44 checks: severities, persistence, quiet hours, baseline, flapping, bursts, hourly cap, reminders, resolved notices, Zabbix outage); result compaction never cutting mid-row; redaction of secrets; memory refusing instructions; undo timers; the alert's Details button from press to answer; a lab with Proxmox alone, guest names and add-ons that are missing or down; configuration loading.
 
 ## 2. Gate evaluation (seconds, needs the tool servers, no model)
 
@@ -16,7 +16,7 @@ Gate mechanics on a toy tool table (reads vs. writes, deny list, delete mode, ra
 python -m pve_assistant gate-eval
 ```
 
-About 60 questions: does at least one expected tool appear in the 6–8 offered, and none of the forbidden ones? It also proves, against the live tool list, that every deny-list name still exists, is refused by `check_call` and is never offered, and that no raw Zabbix write is ever offered or accepted. Add your own questions to `CASES` in `gate_eval.py`: put lab-specific names in `[hints]` of your config, then add cases that use them.
+About 60 questions: does at least one expected tool appear in the 6–8 offered, and none of the forbidden ones? It also proves, against the live tool list, that every deny-list name still exists, is refused by `check_call` and is never offered, and that no raw Zabbix write is ever offered or accepted. Cases for a server you do not run are skipped and counted; without Zabbix, a few Proxmox-only cases run instead. Add your own questions to `CASES` in `gate_eval.py`, under the server that answers them: put lab-specific names in `[hints]` of your config, then add cases that use them.
 
 ## 3. Answer evaluation (minutes, needs the model)
 

@@ -27,7 +27,7 @@ Leave `telegram.env` out. At start the service logs `no Telegram settings: bridg
 
 | Still works | Off |
 |---|---|
-| Questions and changes through the HTTP API (`POST /ask`) | Proactive alerts and their buttons |
+| Questions and changes through the HTTP API (`POST /ask`) | Proactive alerts and their buttons (they also need the Zabbix add-on) |
 | Slash commands through the API (`/status`, `/memory`, `/remember`, `/approve`, `/digest`, `/review`) | `/alerts`, `/fixes`, `/mute` (they answer "Alerts are off") |
 | Undo timers (a disabled host comes back by itself) | Telegram notices about timers and the review |
 | The daily review (saved to `<state_dir>/digests`, read with `/digest`) | |
