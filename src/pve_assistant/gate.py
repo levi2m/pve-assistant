@@ -9,6 +9,15 @@ STOP = set("a an the of to in on for and or is are was were be do does did i me 
 DELETE_WORDS = re.compile(r"\b(delete|destroy|erase|wipe|purge|remove|drop)\b", re.I)
 DELETE_TOOLS = re.compile(r"delete|remove|destroy|erase|purge|prune|wipe", re.I)
 DELETE_ONLY_IF = {"zabbix_host_group": r"\bgroup"}           # tools that remove a link, offered for 'remove/delete' only when the question names that link
+# what the question wants deleted -> the servers such a thing lives on; the first word after the delete verb counts
+DELETE_OBJECTS = [(re.compile(rf"\b({words})s?\b", re.I), servers) for words, servers in (
+    ("container", {"pve", "docker"}),
+    ("ct|lxc|vm|guest|snapshot|storage|backup", {"pve"}),
+    ("image|volume", {"docker"}),
+    ("workflow|agent|execution|credential|data ?table", {"n8n"}),
+    ("host|item|trigger|problem|template|macro|dashboard|maintenance|group", {"zabbix"}),
+    ("model", {"ollama"}),
+)]
 ACTION = re.compile(r"\b(ack|comment|start|stop|restart|reboot|shut ?down|power|create|add|update|change|set|delete|remove|acknowledge|ack|close|enable|disable|pull|load|unload|run|execute|trigger|publish|unpublish|migrate|clone|suspend|resume|fix|apply|upgrade|rename|move)\b", re.I)
 SERVER_HINTS = {
     "pve": r"proxmox|(?<![\d.])[1-9]\d{2}(?![\d.])|\bpve\b|lxc|\bct\b|\bvm\b|vmid|guest|\bnode\b|storage|snapshot|cluster|\bha\b|firewall|task",
@@ -166,6 +175,17 @@ def slim(key, tool, max_optional=5):
 
 
 # ---------------------------------------------------------------- selection
+def delete_scope(text, hinted):
+    """Servers whose delete tools may be offered for 'delete X': where X lives, else the servers the question names, else none.
+    Fails closed: "delete the n8n container" is about a container, so it must not offer n8n's delete_agent."""
+    verb = DELETE_WORDS.search(text)
+    for part in (text[verb.end():] if verb else "", text):
+        found = [(m.start(), servers) for rx, servers in DELETE_OBJECTS if (m := rx.search(part))]
+        if found:
+            return min(found, key=lambda f: f[0])[1]
+    return hinted
+
+
 class Gate:
     def __init__(self, tools):
         self.keys = list(tools)
@@ -183,15 +203,18 @@ class Gate:
         # a bare 3-digit id is a Proxmox guest id: it rules Docker out unless Docker is named
         if re.search(r"(?<![\d.])[1-9]\d{2}(?![\d.])", question) and not re.search(SERVER_HINTS["docker"], question, re.I):
             hinted.discard("docker")
+        ask = action_from or question
+        delete_from = delete_scope(ask, hinted) if DELETE_WORDS.search(ask) else None      # None: not a delete question
         scored = []
         for i, key in enumerate(self.keys):
             t = self.tools[key]
             if not wants_action and not t.read_only:
                 continue
-            # "delete X": offer only tools that really delete or remove, never a look-alike (stop, disable) the model could substitute
-            if wants_action and not t.read_only and DELETE_WORDS.search(action_from or question) and not (
-                    (t.name in DELETE_ONLY_IF and re.search(DELETE_ONLY_IF[t.name], action_from or question, re.I))
-                    or (t.name not in DELETE_ONLY_IF and DELETE_TOOLS.search(t.name + " " + t.description))):
+            # "delete X": offer only tools that really delete or remove, never a look-alike (stop, disable) the model could substitute,
+            # and only from the server X lives on
+            if wants_action and not t.read_only and delete_from is not None and not (
+                    (t.name in DELETE_ONLY_IF and re.search(DELETE_ONLY_IF[t.name], ask, re.I))
+                    or (t.name not in DELETE_ONLY_IF and t.server in delete_from and DELETE_TOOLS.search(t.name + " " + t.description))):
                 continue
             if hinted and t.server not in hinted:
                 continue                 # the question names a server: do not tempt the model with the others

@@ -44,5 +44,7 @@ def toy_tools():
         T("n8n", "search_workflows", "Search for workflows with optional filters.", props={"query": {"type": "string"}}),
         T("n8n", "get_instance_context", "Opening picture of the instance: which workflows exist."),
         T("n8n", "execute_workflow", "Execute a workflow by id.", False),
+        T("n8n", "delete_agent", "Delete an agent by id.", False),
+        T("n8n", "delete_workflow_execution", "Delete one execution of a workflow.", False),
     ]
     return {t.name: t for t in ts}

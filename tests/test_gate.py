@@ -36,6 +36,18 @@ def test_delete_mode_offers_no_lookalikes():
     assert "zabbix_host_group" not in offered("delete the zabbix host web1")
 
 
+def test_delete_tools_come_only_from_the_server_the_thing_lives_on():
+    n8n_deletes = {"delete_agent", "delete_workflow_execution"}
+    for q in ("delete container web", "delete the n8n container", "delete container 105 used by the n8n workflow",
+              "delete vm 200 and its ai agent", "remove the zabbix agent", "delete everything"):
+        assert not n8n_deletes & set(offered(q)), (q, offered(q))
+    assert "delete_agent" in offered("delete the n8n agent helper")          # the named server still works
+    assert "delete_workflow_execution" in offered("delete the last execution of the backup workflow")
+    # a short follow-up borrows the previous question for the server, as loop.py does
+    assert "delete_agent" in GATE.select("show the n8n agent helper delete it", action_from="delete it")[0]
+    assert "delete_agent" not in GATE.select("show container 105 delete it", action_from="delete it")[0]
+
+
 def test_critical_means_problems_not_server_health():
     got = offered("anything critical on zabbix?")
     assert "problem_active_get" in got and "health_check" not in got

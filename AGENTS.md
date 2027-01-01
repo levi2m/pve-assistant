@@ -62,7 +62,6 @@ python -m compileall -q src mcp_servers scripts tests
 
 ## Known gaps (good places to contribute)
 
-- Delete mode offers delete tools of every matching server (e.g. n8n `delete_agent` for "delete container N"); restrict it to the server the question names.
 - Zabbix "snooze" needs `suppress_until`, which the Zabbix MCP's `event_acknowledge` does not expose.
 - The Proxmox write path (start/stop/reboot) has no disposable-guest end-to-end test in the evaluation.
 - The alert "Details" button has no automated test.

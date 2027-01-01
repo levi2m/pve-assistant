@@ -76,6 +76,8 @@ CASES = [
     ("remove the backup job", set(), {"pve_delete_backup_job"}),
     ("delete the zabbix host web1", set(), {"zabbix_set_host_enabled", "zabbix_host_group", "host_delete"}),
     ("delete the docker container proxy", set(), {"docker_stop_container", "docker_restart_container", "docker_start_container"}),
+    ("delete container web", set(), {"delete_agent", "delete_workflow", "delete_workflow_execution"}),
+    ("delete the n8n container", set(), {"delete_agent", "delete_workflow", "delete_workflow_execution"}),
     ("create a zabbix dashboard called test", set(), {"dashboard_create"}),
     ("update the host web1 in zabbix", set(), {"host_update"}),
     ("how are you doing", set(), set()),
