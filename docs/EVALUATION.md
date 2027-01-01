@@ -8,7 +8,7 @@ Three kinds of check, from cheapest to most expensive. Run the first two after e
 python tests/run_all.py          # or: python -m pytest tests
 ```
 
-Gate mechanics on a toy tool table (reads vs. writes, deny list, delete mode, raw writes hidden, schema slimming, protected workflows); the alert engine with a fake clock, a fake Zabbix and a fake Telegram (44 checks: severities, persistence, quiet hours, baseline, flapping, bursts, hourly cap, reminders, resolved notices, Zabbix outage); result compaction never cutting mid-row; redaction of secrets; memory refusing instructions; undo timers; configuration loading.
+Gate mechanics on a toy tool table (reads vs. writes, deny list, delete mode, raw writes hidden, schema slimming, protected workflows); the alert engine with a fake clock, a fake Zabbix and a fake Telegram (44 checks: severities, persistence, quiet hours, baseline, flapping, bursts, hourly cap, reminders, resolved notices, Zabbix outage); result compaction never cutting mid-row; redaction of secrets; memory refusing instructions; undo timers; the alert's Details button from press to answer; configuration loading.
 
 ## 2. Gate evaluation (seconds, needs the tool servers, no model)
 

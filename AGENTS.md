@@ -64,5 +64,4 @@ python -m compileall -q src mcp_servers scripts tests
 
 - Zabbix "snooze" needs `suppress_until`, which the Zabbix MCP's `event_acknowledge` does not expose.
 - The Proxmox write path (start/stop/reboot) has no disposable-guest end-to-end test in the evaluation.
-- The alert "Details" button has no automated test.
 - Docker's remote API is used unauthenticated; a filtering proxy would be safer.
