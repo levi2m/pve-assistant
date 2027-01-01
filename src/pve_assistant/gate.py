@@ -11,7 +11,7 @@ STOP = set("a an the of to in on for and or is are was were be do does did i me 
 DELETE_WORDS = re.compile(r"\b(delete|destroy|erase|wipe|purge|remove|drop)\b", re.I)
 DELETE_TOOLS = re.compile(r"delete|remove|destroy|erase|purge|prune|wipe", re.I)
 DELETE_ONLY_IF = {"zabbix_host_group": r"\bgroup"}           # tools that remove a link, offered for 'remove/delete' only when the question names that link
-ACTION = re.compile(r"\b(ack|comment|start|stop|restart|reboot|shut ?down|power|create|add|update|change|set|delete|remove|acknowledge|ack|close|enable|disable|pull|load|unload|run|execute|trigger|publish|unpublish|migrate|clone|suspend|resume|fix|apply|upgrade|rename|move)\b", re.I)
+ACTION = re.compile(r"\b(ack|comment|start|stop|restart|reboot|shut ?down|power|create|add|update|change|set|delete|remove|acknowledge|ack|close|enable|disable|pull|load|unload|run|execute|trigger|publish|unpublish|migrate|clone|suspend|resume|fix|apply|upgrade|rename|move|kill)\b", re.I)
 SERVER_HINTS = {a.name: a.hints for a in ADDONS}
 HINT_BONUS = 3.0
 
@@ -32,7 +32,7 @@ def stem(w):
 # plain words people use -> words the tool names and descriptions use
 EXPAND = {
     "running": ["status", "state"], "healthy": ["health", "status", "inspect"], "health": ["status", "inspect"],
-    "online": ["status"], "offline": ["status"], "up": ["status"], "down": ["status"], "alive": ["status"],
+    "stop": ["shutdown"], "kill": ["stop"], "online": ["status"], "offline": ["status"], "up": ["status"], "down": ["status"], "alive": ["status"],
     "list": ["search"], "find": ["search"], "called": ["search"], "named": ["search"], "lookup": ["search"], "uptime": ["status", "info"], "memory": ["status"], "ram": ["status", "memory"],
     "space": ["storage", "disk"], "full": ["storage", "disk", "usage"], "log": ["logs"],
     "many": ["search", "list"], "exist": ["search"], "address": ["interface", "ipv4"], "ip": ["interface", "ipv4"], "guest": ["lxc", "qemu", "resource", "container"], "wifi": ["wireless", "client"], "connected": ["client", "host"], "device": ["host"], "version": ["version", "info"],
@@ -77,6 +77,8 @@ class BM25:
 
 # ---------------------------------------------------------------- rules that hold for every server, connected or not (see addons.py)
 HIDDEN_UNLESS = {n: rx for a in ADDONS for n, rx in a.hidden_unless.items()}
+ONLY_IF_ASKED = {n: rx for a in ADDONS for n, rx in a.only_if_asked.items()}
+ALSO = {n: rx for a in ADDONS for n, rx in a.also.items()}
 DENY_NAMES = {n: why for a in ADDONS for n, why in a.deny.items()}
 
 
@@ -92,6 +94,8 @@ def check_call(tool, args, protected_workflow_ids=frozenset()):
         return DENY_NAMES[tool.name]
     if raw_write(tool):
         return "Zabbix is changed only through the zabbix_* operations, not the raw API tools"
+    if protected_workflow_ids is None and tool.server == "n8n" and not tool.read_only:
+        return "I cannot check which workflows are protected right now, so no workflow is changed"
     if tool.server in BY_NAME and tool.name in BY_NAME[tool.server].guarded:
         wid = str(args.get("workflowId") or args.get("workflow_id") or args.get("id") or "")
         if wid in protected_workflow_ids:
@@ -172,6 +176,23 @@ class Gate:
                         and not re.search(rf"{ACTION.pattern}\s+(the\s+|my\s+|guest\s+|container\s+|ct\s+|lxc\s+|vm\s+)*{re.escape(name)}\b", question, re.I))
         return [g for g in guest_names.named(question, self.guests) if not ordinary(g["name"].lower())]
 
+    def guests_in(self, question):
+        """Guests the question names, or else gives the id of. Any id Proxmox reported counts, however long; other numbers stay numbers."""
+        ids = set(re.findall(r"(?<![\d.])\d{3,9}(?!\d|\.\d)", question))
+        return self.named_guests(question) or [g for gs in self.guests.values() for g in gs if str(g["vmid"]) in ids]
+
+    def nodes_in(self, question):
+        nodes = {str(g["node"]).lower() for gs in self.guests.values() for g in gs if g["node"]}
+        return [n for n in nodes & set(re.findall(r"[a-z0-9-]+", question.lower())) if n not in STOP and n not in FILLER and n not in self.tool_words and n not in EXPAND]
+
+    def power_words(self, text):
+        """"turn off media" and "switch container 105 on" in Proxmox's words. Only when a guest is what gets turned off:
+        "turn off the trigger on web01" is not about its power."""
+        what = (r"((?:(?:the|my|guest|container|ct|lxc|vm)\s+)*(?:it|[1-9]\d{2,8}" + "".join("|" + re.escape(n) for n in self.guests) + r"))(?![\w-]|\.\w)")
+        for word, verb in (("off", "shut down"), ("on", "start")):
+            text = re.sub(rf"\b(?:turn|switch|power)\s+(?:{word}\s+{what}|{what}\s+{word}\b)", lambda m: f"{verb} {m.group(1) or m.group(2)}", text, flags=re.I)
+        return text
+
     def overview(self, question):
         """The reads for "is anything wrong?" when no add-on monitors the lab, or [] when the question is about something in particular."""
         if monitored(self.servers) or not OVERVIEW.search(question):
@@ -181,6 +202,7 @@ class Gate:
         return [n for a in ADDONS if a.name in self.servers for n in a.overview if n in self.tools]
 
     def select(self, question, k=MAX_TOOLS, action_from=None):
+        question, action_from = self.power_words(question), action_from and self.power_words(action_from)
         q = expand(toks(question), replace=monitored(self.servers))
         wants_action = bool(ACTION.search(action_from or question))
         ask = action_from or question
@@ -196,6 +218,10 @@ class Gate:
         delete_from = delete_scope(ask, hinted) if DELETE_WORDS.search(ask) else None      # None: not a delete question
         if not wants_action and (general := self.overview(question)):
             return general[:k], sorted(hinted), wants_action
+        if not found and hinted <= {CORE}:           # an id or a node name that Proxmox reported
+            by_id, nodes = self.guests_in(question), self.nodes_in(question)
+            hinted |= {CORE} if by_id or nodes else set()
+            q += [w for g in by_id for w in guest_names.WORDS[g["type"]]] + (["node", "status"] if nodes else [])
         if found and hinted <= {CORE}:               # after delete_scope on purpose: a guest's name alone never brings up a delete tool
             hinted |= {CORE} | ({"docker"} & self.servers)      # a Docker container can have the same name, so both stay on offer
             q += [w for g in found for w in guest_names.WORDS[g["type"]]]
@@ -225,6 +251,8 @@ class Gate:
                 s += HINT_BONUS          # a named server's tools stay candidates even when no word matches
             if wants_action and not t.read_only and s > 0:
                 s += 1.5                 # the user asked for a change: prefer the tool that makes it over generic readers
+            if t.name in ALSO and re.search(ALSO[t.name], question, re.I):
+                s += 100
             if s > 0:
                 scored.append((s, key))
         scored.sort(reverse=True)
@@ -234,8 +262,11 @@ class Gate:
             srv = self.tools[key].server
             if per[srv] >= cap:
                 continue
-            picked.append(key)
             per[srv] += 1
+            name = self.tools[key].name
+            if name in ONLY_IF_ASKED and not re.search(ONLY_IF_ASKED[name], ask, re.I):
+                continue                 # it keeps its place, so hiding it does not bring up another change instead
+            picked.append(key)
             if len(picked) == k:
                 break
         return picked, sorted(hinted), wants_action

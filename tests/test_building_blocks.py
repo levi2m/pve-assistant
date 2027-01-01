@@ -72,6 +72,7 @@ def test_recipe_helpers():
 
 def test_config_defaults_and_toml_servers():
     from pve_assistant import config
+    before = os.environ.get("ASSISTANT_CONFIG")
     with tempfile.TemporaryDirectory() as d:
         open(os.path.join(d, "config.toml"), "w").write(
             '[general]\ntimezone = "Europe/Berlin"\nstate_dir = "/tmp/x"\n[lab]\ndescription = "Nodes are pve1 and pve2."\n'
@@ -83,9 +84,13 @@ def test_config_defaults_and_toml_servers():
         assert config.TIMEZONE == "Europe/Berlin" and config.STATE_DIR == "/tmp/x"
         assert set(config.SERVERS) == {"docker", "n8n"}
         assert config.SERVERS["docker"]["env"]["DOCKER_API"] == "http://192.0.2.2:2375" and config.SERVERS["n8n"]["token"] == "sekret"
-    del os.environ["ASSISTANT_CONFIG"]
+    os.environ["ASSISTANT_CONFIG"] = os.path.join(d, "gone.toml")          # no file: the defaults, whatever /etc holds on this machine
     importlib.reload(config)
     assert config.TIMEZONE == "UTC" and config.SERVERS == {} and config.MAX_STEPS == 4
+    if before is None:
+        del os.environ["ASSISTANT_CONFIG"]
+    else:
+        os.environ["ASSISTANT_CONFIG"] = before
 
 
 def _proposals(db):

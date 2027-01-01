@@ -67,7 +67,14 @@ def purge_old():
 
 
 def read_day(day):
+    """The day's requests. A line cut by a power loss is skipped, not fatal."""
+    out = []
     try:
-        return [json.loads(l) for l in open(f"{LOG_DIR}/{day}.jsonl") if l.strip()]
+        for line in open(f"{LOG_DIR}/{day}.jsonl", errors="replace"):
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
     except OSError:
-        return []
+        pass
+    return out

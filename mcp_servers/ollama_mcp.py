@@ -4,7 +4,7 @@ import os
 
 from mcp.server.mcpserver import MCPServer
 
-from agent_common import READ, WRITE, cap, http, guarded
+from agent_common import READ, WRITE, cap, http, guarded, in_background
 
 OLLAMA = os.environ.get("OLLAMA_API", "http://127.0.0.1:11434")
 OWUI = os.environ.get("OWUI_URL", "http://127.0.0.1:8080")
@@ -55,8 +55,12 @@ def ollama_show_model(model: str) -> str:
 @guarded
 def ollama_load_model(model: str) -> str:
     """Load a model into memory and keep it for 24 h (warm-up)."""
-    http("POST", f"{OLLAMA}/api/generate", {"model": _m(model), "prompt": "", "keep_alive": "24h", "stream": False}, timeout=300)
-    return f"{model} loaded"
+    name = _m(model)
+
+    def load():
+        http("POST", f"{OLLAMA}/api/generate", {"model": name, "prompt": "", "keep_alive": "24h", "stream": False}, timeout=300)
+        return f"{model} loaded"
+    return in_background(load, f"STILL LOADING {model}. It is ready when it shows in the list of running models.")
 
 
 @mcp.tool(annotations=WRITE)
@@ -71,8 +75,9 @@ def ollama_unload_model(model: str) -> str:
 @guarded
 def ollama_pull_model(model: str) -> str:
     """Download a model from the Ollama library (can take minutes and several GB of disk)."""
-    d = http("POST", f"{OLLAMA}/api/pull", {"model": _m(model), "stream": False}, timeout=1800)
-    return cap(d)
+    name = _m(model)
+    return in_background(lambda: cap(http("POST", f"{OLLAMA}/api/pull", {"model": name, "stream": False}, timeout=1800)),
+                         f"STILL DOWNLOADING {model}. It goes on by itself; it is done when it shows in the list of installed models.")
 
 
 @mcp.tool(annotations=READ)

@@ -15,7 +15,7 @@ KIND = {"lxc": "LXC container", "qemu": "QEMU VM"}
 WORDS = {"lxc": ["lxc", "container"], "qemu": ["qemu", "vm"]}      # words that the Proxmox tool names use for each kind
 # What each verb may do to a guest that is only known by its name. Any other verb ("disable monitoring of web01") offers no change at all.
 VERBS = {"start": "start", "restart": "reboot", "reboot": "reboot", "stop": "stop shutdown", "shut": "shutdown stop", "shutdown": "shutdown stop",
-         "power": "start shutdown stop", "suspend": "suspend", "resume": "resume", "clone": "clone", "migrate": "migrate", "move": "migrate",
+         "power": "start shutdown stop", "kill": "stop", "suspend": "suspend", "resume": "resume", "clone": "clone", "migrate": "migrate", "move": "migrate",
          "create": "create", "add": "create update", "update": "update", "change": "update", "set": "update", "rename": "update"}
 _NAME = re.compile(r"[a-z0-9][a-z0-9.-]{1,62}", re.I)               # what Proxmox accepts as a guest name, two characters or more
 

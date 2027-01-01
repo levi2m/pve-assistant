@@ -14,17 +14,17 @@ mkdir -p "$BASE/src" "$BASE/servers"
 # The tags and commits below are the ones this assistant was developed and tested against. Review upstream changes before moving a pin.
 PVE_REPO="${MCP_PVE_REPO:-https://github.com/Samik081/mcp-pve.git}"
 PVE_TAG="v0.9.0"
-PVE_COMMIT="db76162"
+PVE_COMMIT="db7616289c79ca8d98c7a4d227d154cdcad0b3c5"
 ZBX_REPO="${ZABBIX_MCP_REPO:-https://github.com/initMAX/zabbix-mcp-server.git}"
 ZBX_TAG="v1.41"
-ZBX_COMMIT="ccff85d"
+ZBX_COMMIT="ccff85d35335268203d272c2dd2c2673de2afbd5"
 
 fetch() {  # name repo tag commit
   [ -d "$BASE/src/$1" ] || git clone "$2" "$BASE/src/$1"
   git -C "$BASE/src/$1" fetch --tags --quiet
   git -C "$BASE/src/$1" checkout --quiet "$3"
-  got=$(git -C "$BASE/src/$1" rev-parse --short=7 HEAD)
-  case "$got" in "$4"*) ;; *) echo "REFUSING: $1 $3 is at $got, expected $4. Review before changing the pin." >&2; exit 1;; esac
+  got=$(git -C "$BASE/src/$1" rev-parse HEAD)          # the whole id: a short one can be forged
+  [ "$got" = "$4" ] || { echo "REFUSING: $1 $3 is at $got, expected $4. Review before changing the pin." >&2; exit 1; }
   echo "$1 $3 ($got)"
 }
 fetch mcp-pve "$PVE_REPO" "$PVE_TAG" "$PVE_COMMIT"

@@ -61,7 +61,7 @@ def test_guest_names_route_and_offer_only_what_the_verb_asks_for():
     assert "pve_get_qemu_status" in gate().select("is desk running?")[0]
     assert writes(gate().select("restart media")[0]) == {"pve_reboot_lxc_container"}
     assert writes(gate().select("restart desk")[0]) == {"pve_reboot_qemu_vm"}
-    assert writes(gate().select("stop media")[0]) == {"pve_stop_lxc_container", "pve_shutdown_lxc_container"}
+    assert writes(gate().select("stop media")[0]) == {"pve_shutdown_lxc_container"}, "the clean way; see test_robustness for the hard stop"
     assert writes(gate().select("restart docker")[0]) == {"pve_reboot_lxc_container"}, "a guest called docker, and no Docker add-on"
 
 

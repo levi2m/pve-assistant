@@ -26,6 +26,25 @@ FAIL_TEXT = re.compile(r"could not|cannot|can't|unable|do not know|don't know|no
 CORRECTION = re.compile(r"^\s*(no[,.! ]|nope|wrong|that'?s (wrong|not (right|correct|true))|incorrect|not (right|correct|true)|you are wrong|you're wrong)", re.I)
 
 
+def save(path, text):
+    """Write the whole file or keep the old one: a power cut must not leave half a snapshot that every later review trips over."""
+    with open(path + ".tmp", "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".tmp", path)
+
+
+def last_snapshot(day):
+    """(day, snapshot) of the newest readable snapshot before `day`, or (None, None)."""
+    for name in sorted((f for f in os.listdir(SNAP_DIR) if f.endswith(".json") and f[:-5] < day), reverse=True):
+        try:
+            return name[:-5], json.load(open(f"{SNAP_DIR}/{name}"))
+        except ValueError:
+            continue
+    return None, None
+
+
 # ------------------------------------------------------------------ snapshot of the lab (read tools only)
 async def _json(reg, tool, args=None):
     try:
@@ -41,7 +60,7 @@ async def _json(reg, tool, args=None):
 async def snapshot(reg):
     s = {"ts": time.time(), "day": local_day()}
     res = await _json(reg, "pve_list_cluster_resources", {"type": "vm"})
-    s["guests"] = {g["name"]: {"vmid": g.get("vmid"), "status": g.get("status")} for g in res if isinstance(g, dict)} if isinstance(res, list) else None
+    s["guests"] = {g.get("name") or f"guest {g.get('vmid')}": {"vmid": g.get("vmid"), "status": g.get("status")} for g in res if isinstance(g, dict)} if isinstance(res, list) else None
     dk = await _json(reg, "docker_list_containers")
     s["docker"] = {c["name"]: c["state"] for c in dk} if isinstance(dk, list) else None
     om = await _json(reg, "ollama_list_models")
@@ -157,10 +176,9 @@ async def run(svc, send):
     st = analyse(read_day(day))
     async with svc.lock:                      # never run tools while a user request is being answered
         cur = await snapshot(svc.reg)
-    prevs = sorted(f for f in os.listdir(SNAP_DIR) if f.endswith(".json") and f[:-5] < day)
-    prev = json.load(open(f"{SNAP_DIR}/{prevs[-1]}")) if prevs else None
+    prev_day, prev = last_snapshot(day)
     changes = diff(prev, cur) if prev else []
-    json.dump(cur, open(f"{SNAP_DIR}/{day}.json", "w"), indent=1)
+    save(f"{SNAP_DIR}/{day}.json", json.dumps(cur, indent=1))
 
     proposals = []
     mem = svc.agent.memory
@@ -177,6 +195,8 @@ async def run(svc, send):
             for fl in st["failures"]:
                 f.write(json.dumps({"day": day, **fl}, ensure_ascii=False) + "\n")
     purge_old()
+    if hasattr(svc.agent, "audit"):
+        svc.agent.audit.purge()
 
     L = [f"Daily review {day}"]
     L.append(f"Requests: {st['n']} ({', '.join(f'{k} {v}' for k, v in st['channels'].items()) or 'none'}); average {st['avg_s']} s, slowest {st['max_s']} s.")
@@ -184,7 +204,7 @@ async def run(svc, send):
         L.append("Most used tools: " + ", ".join(f"{n} x{c}" for n, c in st["top_tools"]))
     L.append("")
     if prev:
-        L.append(f"Lab changes since {prevs[-1][:-5]}:" if changes else f"Lab changes since {prevs[-1][:-5]}: none.")
+        L.append(f"Lab changes since {prev_day}:" if changes else f"Lab changes since {prev_day}: none.")
         L += [f"- {c}" for c in changes[:10]]
     else:
         L.append("First snapshot of the lab saved; changes will show from tomorrow.")
@@ -215,7 +235,7 @@ async def run(svc, send):
             L.append(f"  #{mid} {mem.db.execute('select text from memory where id=?', (mid,)).fetchone()[0][:110]}")
         L.append("Reply /approve N or /reject N. /memory lists everything.")
     text = "\n".join(L)
-    open(f"{DIGEST_DIR}/{day}.txt", "w").write(text)
+    save(f"{DIGEST_DIR}/{day}.txt", text)
     if send:
         await send(text)
     return text
@@ -223,7 +243,7 @@ async def run(svc, send):
 
 def latest_digest():
     try:
-        files = sorted(os.listdir(DIGEST_DIR))
+        files = sorted(f for f in os.listdir(DIGEST_DIR) if f.endswith(".txt"))
         return open(f"{DIGEST_DIR}/{files[-1]}").read() if files else "No daily review has run yet."
     except OSError:
         return "No daily review has run yet."
@@ -240,4 +260,4 @@ def due(state_file=STATE_FILE, hour=REVIEW_HOUR):
 
 
 def mark_done(state_file=STATE_FILE):
-    open(state_file, "w").write(local_day())
+    save(state_file, local_day())

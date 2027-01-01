@@ -18,7 +18,7 @@ One small local model answers questions and changes the lab only through tool se
 │   GATE   picks 6-8 of ~470 tools · hides write tools unless a change was    │
 │          asked for · deny list · raw Zabbix writes hidden · schemas slimmed │
 │                           ▼                                                 │
-│   LOOP   model ⇄ tools, max 4 steps · one successful change per request     │
+│   LOOP   model ⇄ tools, max 4 steps · one change per request                │
 │          results cut to whole rows with totals · waits for Proxmox tasks    │
 │          └── chat ─────────▶ Ollama (a 4B tool-calling model)               │
 │                                                                             │

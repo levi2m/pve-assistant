@@ -2,9 +2,11 @@
 
 Each recipe resolves its target by name with read tools, refuses ambiguity, makes exactly ONE write call with exact parameters,
 reads the state back, and answers with 'before -> after'. The raw Zabbix write tools are hidden from the model; only recipes use them."""
+import asyncio
 import json
 import re
 
+from .changes import refused
 from .config import get
 from .jsonutil import _find_json
 
@@ -13,6 +15,7 @@ PROTECTED_HOSTS = set(get("zabbix", "protected_hosts", []))      # e.g. the Zabb
 SECRET_WORDS = re.compile(r"PASS|SECRET|TOKEN|KEY|PSK|CRED|AUTH", re.I)
 MACRO_RE = re.compile(r"^\{\$[A-Z0-9_.]+(:[A-Za-z0-9_.\-/*]+)?\}$")
 MAX_HOURS = 72
+CLOSE_CHECKS, CLOSE_WAIT_S = 5, 2      # Zabbix closes a problem a few seconds after it accepts the request
 NEEDS = ["event_acknowledge", "problem_active_get", "problem_get", "host_get", "host_update", "item_get", "item_update", "trigger_get",
          "trigger_update", "usermacro_get", "usermacro_create", "usermacro_update", "hostgroup_get", "hostgroup_massadd", "hostgroup_massremove"]
 
@@ -160,10 +163,13 @@ async def close_problem(reg, a):
         await zr(reg, "event_acknowledge", {"eventids": [p["eventid"]], "action": 1 | (4 if msg.strip() else 0), "message": tag(reg, msg)})
     except RecipeError as e:
         raise RecipeError(f"Could not close {label(p)}: {e} (the trigger may not allow manual close; Zabbix closes it by itself when the condition clears).") from None
-    after = await problem_state(reg, p["eventid"])
-    if after and after.get("r_eventid", "0") == "0" and after.get("acknowledged") != "1":
-        raise RecipeError(f"Zabbix accepted the close request for {label(p)} but it still shows as open (it closes on the next check).")
-    return False, f"Closed {label(p)}."
+    for n in range(CLOSE_CHECKS):
+        after = await problem_state(reg, p["eventid"])
+        if not after or str(after.get("r_eventid", "0")) != "0":
+            return False, f"Closed {label(p)}."
+        if n < CLOSE_CHECKS - 1:
+            await asyncio.sleep(CLOSE_WAIT_S)
+    raise RecipeError(f"Zabbix accepted the close request for {label(p)} but it still shows as OPEN. Look again in a minute; if it stays open, its condition has not cleared.")
 
 
 # ------------------------------------------------------------------ enable / disable (with automatic undo)
@@ -192,15 +198,20 @@ async def _toggle(reg, kind, host_name, text, enabled, hours, a):
     want = "0" if enabled else "1"
     if str(obj.get("status")) == want:
         return False, f"{kind.capitalize()} {name} is already {'enabled' if enabled else 'disabled'}."
-    await zr(reg, tool, {"params": {id_key: obj[id_key], "status": int(want)}})
+    if not enabled:          # the undo is saved BEFORE the change, so a lost answer can never leave something off for good
+        reg.timers.add(f"enable_{kind}", lab, {id_key: obj[id_key], "name": name, "host": host["host"]}, hours, getattr(reg, "current_rid", None))
+    try:
+        await zr(reg, tool, {"params": {id_key: obj[id_key], "status": int(want)}})
+    except RecipeError as e:
+        if not enabled and refused(str(e)):
+            reg.timers.cancel(f"enable_{kind}", lab)
+        raise
     fresh = as_list(await zr(reg, {"host": "host_get", "item": "item_get", "trigger": "trigger_get"}[kind], {f"{kind}ids": [obj[id_key]], "output": "extend"}))
     if not fresh or str(fresh[0].get("status")) != want:
-        raise RecipeError(f"Zabbix accepted the change for {kind} {name} but the read-back does not show it.")
-    rid = getattr(reg, "current_rid", None)
+        raise RecipeError(f"Zabbix accepted the change for {kind} {name} but the read-back does not show it." + ("" if enabled else f" It is enabled again automatically in {hours} h either way."))
     if enabled:
         n = reg.timers.cancel(f"enable_{kind}", lab)
         return False, f"Enabled {kind} {name} on {host['host']} (disabled -> enabled)." + (" Cancelled its automatic re-enable timer." if n else "")
-    reg.timers.add(f"enable_{kind}", lab, {id_key: obj[id_key], "name": name, "host": host["host"]}, hours, rid)
     return False, f"Disabled {kind} {name} on {host['host']} (enabled -> disabled). It will be enabled again automatically in {hours} h."
 
 

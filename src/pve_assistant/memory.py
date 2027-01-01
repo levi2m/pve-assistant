@@ -78,10 +78,13 @@ class Memory:
 _REMEMBER = re.compile(r"(?:^|[,;.:]\s*|\band\s+|\bthen\s+|\bplease\s+)(?:add (?:it |this |that )?to (?:your )?memory|remember|keep in mind|note down)\b[\s:,-]*(?:that\s+)?(.{8,})$", re.I | re.S)
 
 
+def split_remember(text):
+    """(what came before the instruction to remember, the note). The note is None when there is no such instruction."""
+    m = None if text.strip().endswith("?") else _REMEMBER.search(text)
+    return (re.sub(r"(\s|[,;.:]|\band$|\bthen$|\bplease$)+$", "", text[:m.start()]), m.group(1).strip(" .")) if m else (text, None)
+
+
 def extract_remember(text):
     """'... and add to your memory that guest 999 is not monitored' -> 'guest 999 is not monitored'.
     None unless the message instructs the agent to remember (never for questions such as 'what do you remember about the web server?')."""
-    if text.strip().endswith("?"):
-        return None
-    m = _REMEMBER.search(text)
-    return m.group(1).strip(" .") if m else None
+    return split_remember(text)[1]

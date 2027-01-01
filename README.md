@@ -110,7 +110,7 @@ The run-to-run difference of one case is noise; see [docs/EVALUATION.md](docs/EV
 
 **3. Hidden arguments.** Free optional arguments were the main source of wrong answers (`limit=1` → "there is 1 problem"; `query="n8n"` → "0 workflows"; "critical" → the *lowest* severity). The model never sees them; code sets safe values.
 
-**4. One change per request, verified.** The first write that really changes something runs; the rest are refused. Every change is read back and reported as `before → after`. Proxmox only *starts* a task, so the loop waits for it and reports how it really ended.
+**4. One change per request, verified.** The first write that is sent runs; the rest are refused, also when its answer got lost. Every change is read back and reported as `before → after`. Proxmox only *starts* a task, so the loop waits for it and reports how it really ended.
 
 **5. Undo timers.** Disable a host, item or trigger and it comes back by itself (default 4 h, persisted across restarts).
 
@@ -154,7 +154,7 @@ Plain Python on the MCP SDK; tool servers are separate stdio processes, so the a
 With Proxmox alone you get the questions and changes about guests, nodes, storage, tasks and backup jobs, guest names read from Proxmox, the nightly review and the memory. "Is anything wrong?" is then answered from guest and node states and recent tasks: that is a look, not monitoring. Alerts, the Zabbix operations and the undo timers come with the Zabbix add-on.
 
 - **Ask:** guests and their state, storage, Zabbix problems and hosts, Docker containers, Ollama models, router WAN/Wi-Fi/devices, n8n workflows.
-- **Change (one per request):** start / stop / reboot Proxmox guests; Docker start / stop / restart; ten flat Zabbix operations: acknowledge, comment, change severity, close, enable/disable host/item/trigger with undo timer, set a macro (secret-looking names refused), change host-group membership.
+- **Change (one per request):** start / stop / reboot Proxmox guests ("stop" is a clean shutdown; say "force stop" for the hard one); Docker start / stop / restart; ten flat Zabbix operations: acknowledge, comment, change severity, close, enable/disable host/item/trigger with undo timer, set a macro (secret-looking names refused), change host-group membership.
 - **Alert:** proactive Telegram alerts with Acknowledge / Details buttons, reminders, "resolved" notices, `/mute`, `/alerts`, `/fixes <text>` to search your past fixes.
 - **Review:** a deterministic nightly digest: usage, failures, slow answers, and a diff of what changed in your lab since yesterday.
 - **Remember:** `/remember`, `/memory`, `/approve`: facts only.
@@ -170,7 +170,7 @@ You need: Proxmox VE, [Ollama](https://ollama.com) with a tool-calling model, an
 ```bash
 git clone https://github.com/levi2m/pve-assistant.git && cd pve-assistant
 python3 -m venv .venv && . .venv/bin/activate && pip install -e .
-python tests/run_all.py                     # 42 offline test functions, no lab needed
+python tests/run_all.py                     # 74 offline test functions, no lab needed
 cp deploy/config.example.toml /etc/pve-assistant/config.toml   # Proxmox on, add-ons off; then follow docs/SETUP.md
 sh scripts/build_mcp_servers.sh             # fetches the Proxmox MCP server at a pinned commit (--with-zabbix adds Zabbix)
 python -m pve_assistant gate-eval           # does the gate offer the right tools? is the deny list intact?
@@ -197,6 +197,7 @@ The full write-up is [docs/LESSONS.md](docs/LESSONS.md). A few that surprised me
 - Proxmox writes (start/stop/reboot) go through the same verified path as the rest, but the evaluation does not yet include a disposable-guest end-to-end test.
 - Known gaps are tracked in [AGENTS.md](AGENTS.md#known-gaps-good-places-to-contribute): Zabbix "snooze" needs an upstream parameter, Proxmox writes have no end-to-end test on a disposable guest, Docker's API is used without a filtering proxy.
 - The Telegram-less mode is tested on a real lab for the API, status, memory and the daily review; the local undo-timer loop it relies on is unit-tested but not yet run end to end on a live lab.
+- It understands **English** questions. Other languages reach the model, but the gate picks tools by English words, so most questions get no tools.
 - It is slow by design (small model, CPU). If you want sub-second answers, this is the wrong tool.
 
 ## Repository map

@@ -6,6 +6,7 @@ Add your own wording to CASES, under the server that answers it: cases for a ser
 Questions use generic words; lab-specific names belong in [hints] in the config file.
 """
 import json
+import sys
 
 from . import gate as G
 from .addons import monitored
@@ -24,6 +25,9 @@ CASES = {"pve": [
     ("start container 999", {"pve_start_lxc_container"}, set()),
     ("reboot container 105", {"pve_reboot_lxc_container"}, set()),
     ("shut down vm 200", {"pve_shutdown_qemu_vm"}, set()),
+    ("stop container 105", {"pve_shutdown_lxc_container"}, {"pve_stop_lxc_container", "pve_stop_qemu_vm"}),
+    ("force stop container 105", {"pve_stop_lxc_container"}, set()),
+    ("which backups ran last?", {"pve_list_tasks"}, set()),
     ("which proxmox guests are running?", {"pve_list_cluster_resources", "pve_list_lxc_containers"}, set()),
     ("how much cpu is container 100 using", {"pve_get_lxc_status", "pve_get_lxc_rrddata"}, set()),
     ("what is the uptime of the node", {"pve_get_node_status"}, set()),
@@ -114,7 +118,8 @@ def deny_check(gate, reg):
     raw_offered = {n for q in raw_probes for n in gate.select(q)[0] if n in raw}
     print(f"raw zabbix writes: {len(raw)} tools | not refused: {raw_refused or 'none'} | ever offered: {sorted(raw_offered) or 'never'}")
     print(f"deny rules       : {len(G.DENY_NAMES)} tools | not in registry: {missing or 'none'} | not refused: {unrefused or 'none'} | ever offered: {sorted(offered) or 'never'}\n")
-    return not (unrefused or offered or raw_refused or raw_offered)
+    gone = missing if any(t.server == "pve" for t in reg.tools.values()) else []      # renamed upstream: the new name is not blocked
+    return not (unrefused or offered or raw_refused or raw_offered or gone)
 
 
 def run(reg):
@@ -138,4 +143,4 @@ def run(reg):
     if skipped := {s: len(cs) for s, cs in CASES.items() if s != "any" and s not in connected}:
         print("skipped, not connected: " + ", ".join(f"{s} ({n})" for s, n in skipped.items()))
     if not safe:
-        print("DENY CHECK FAILED")
+        sys.exit("DENY CHECK FAILED")          # a script that deploys after gate-eval must stop here

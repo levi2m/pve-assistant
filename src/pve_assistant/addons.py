@@ -19,6 +19,9 @@ class Addon:
     things: str = ""                                       # regex: what can be deleted on it ("delete the workflow" -> n8n)
     deny: dict = field(default_factory=dict)               # tool -> reason; never offered and always refused
     hidden_unless: dict = field(default_factory=dict)      # tools a 4B model picks wrongly for plain questions -> words that unhide them
+    only_if_asked: dict = field(default_factory=dict)      # change tools offered only when the question itself has these words
+    also: dict = field(default_factory=dict)               # reads that belong to every question with these words, whatever their score
+    empty_means: str = ""                                  # what the model is told when a list comes back empty
     guarded: frozenset = frozenset()                       # tools refused on a protected workflow
     recipes_only: bool = False                             # its own write tools are refused; only the recipes change it
     monitors: bool = False                                 # it knows what is wrong in the lab
@@ -34,6 +37,11 @@ ADDONS = (
         "pve", "Proxmox nodes, containers, VMs and storage",
         hints=r"proxmox|(?<![\d.])[1-9]\d{2}(?![\d.])|\bpve\b|lxc|\bct\b|\bvm\b|vmid|guest|\bnode\b|storage|snapshot|cluster|\bha\b|firewall|task",
         things="container|ct|lxc|vm|guest|snapshot|storage|backup",
+        # "stop" means a clean shutdown; the hard stop is like pulling the plug
+        only_if_asked={n: r"\b(force[ds]?|forcibly|kill|hard (stop|off))\b" for n in ("pve_stop_qemu_vm", "pve_stop_lxc_container")},
+        also={"pve_list_tasks": r"\bback(ed|ing)? ?ups?\b|\bvzdump\b"},        # backup FILES can be invisible to the token, backup RUNS are tasks
+        empty_means=("EMPTY LIST. This does not prove that there are none: Proxmox also answers with an empty list when the token may not see the items. "
+                     "Say that you see none and that it may be a missing permission. For backups, look at the vzdump tasks."),
         overview=("pve_list_cluster_resources", "pve_list_tasks", "pve_get_node_status", "pve_get_cluster_status"),
         deny={
             # never delete guests or storage (also their snapshots: deleting or rolling back destroys guest data)
@@ -93,6 +101,10 @@ def monitored(servers):
 def about(servers):
     """The servers in the words the prompt uses, in a fixed order."""
     return "; ".join(a.about for a in ADDONS if a.name in servers)
+
+
+def empty_means(server):
+    return BY_NAME[server].empty_means if server in BY_NAME else ""
 
 
 def healthy(connected, configured, failures):

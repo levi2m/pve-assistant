@@ -1,5 +1,6 @@
 """Shared bits for the thin MCP servers: a stdlib HTTP helper, output capping, annotations."""
 import json
+import threading
 import urllib.error
 import urllib.request
 
@@ -27,9 +28,32 @@ def http(method, url, body=None, headers=None, timeout=15, raw=False):
 
 
 def cap(value, limit=MAX_CHARS):
-    """Return compact JSON text, truncated with a marker so the caller knows data was cut."""
-    text = value if isinstance(value, str) else json.dumps(value, separators=(",", ":"), default=str)
+    """Compact JSON, always whole: the assistant shortens lists itself, row by row and with the real total. Only plain text is cut here."""
+    if not isinstance(value, str):
+        return json.dumps(value, separators=(",", ":"), default=str)
+    text = value
     return text if len(text) <= limit else text[:limit] + f"...[truncated, {len(text) - limit} more chars]"
+
+
+WAIT_S = 60
+
+
+def in_background(fn, started):
+    """Run a download or load that can outlast the assistant's wait (90 s). Returns its result, or `started` while it goes on by itself."""
+    box = {}
+
+    def work():
+        try:
+            box["result"] = fn()
+        except Exception as e:  # noqa: BLE001
+            box["error"] = e
+
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(WAIT_S)
+    if "error" in box:
+        raise box["error"]
+    return box.get("result", started)
 
 
 def guarded(fn):

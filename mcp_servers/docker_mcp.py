@@ -4,7 +4,7 @@ import struct
 
 from mcp.server.mcpserver import MCPServer
 
-from agent_common import READ, WRITE, cap, http, guarded
+from agent_common import READ, WRITE, cap, http, guarded, in_background
 
 BASE = os.environ.get("DOCKER_API", "http://127.0.0.1:2375")
 mcp = MCPServer("docker")
@@ -65,8 +65,8 @@ def docker_container_logs(container: str, tail: int = 50) -> str:
 @mcp.tool(annotations=READ)
 @guarded
 def docker_container_stats(container: str) -> str:
-    """One-shot CPU and memory usage of a running container."""
-    d = http("GET", f"{BASE}/containers/{_c(container)}/stats?stream=false&one-shot=true")
+    """CPU (over the last second) and memory usage of a running container."""
+    d = http("GET", f"{BASE}/containers/{_c(container)}/stats?stream=false")       # one-shot=true would leave out the previous sample and show an average since start
     cpu, pre = d["cpu_stats"], d["precpu_stats"]
     dcpu = cpu["cpu_usage"]["total_usage"] - pre["cpu_usage"]["total_usage"]
     dsys = cpu.get("system_cpu_usage", 0) - pre.get("system_cpu_usage", 0)
@@ -124,8 +124,10 @@ def docker_pull_image(image: str, tag: str = "latest") -> str:
     """Pull an image from its registry (the Docker host needs internet access)."""
     if not all(ch.isalnum() or ch in "/_.-:" for ch in image + tag):
         raise ValueError("invalid image or tag")
-    http("POST", f"{BASE}/images/create?fromImage={image}&tag={tag}", timeout=600, raw=True)
-    return f"pulled {image}:{tag}"
+    def pull():
+        http("POST", f"{BASE}/images/create?fromImage={image}&tag={tag}", timeout=600, raw=True)
+        return f"pulled {image}:{tag}"
+    return in_background(pull, f"STILL DOWNLOADING {image}:{tag}. It goes on by itself; it is done when it shows in the image list.")
 
 
 if __name__ == "__main__":

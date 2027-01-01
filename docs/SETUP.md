@@ -19,9 +19,14 @@ The assistant only needs what you want it to be able to do. Create a dedicated u
 ```
 pveum user add assistant@pve
 pveum user token add assistant@pve assistant --privsep 1      # the secret is shown once: put it in mcp-pve.env
-pveum aclmod / --tokens 'assistant@pve!assistant' --roles PVEAuditor          # read-only start
-# when you want changes (start/stop/reboot) add: --roles PVEVMAdmin on the paths you choose, not on /
+pveum aclmod / --users assistant@pve --roles PVEAuditor                       # read-only start: the user ...
+pveum aclmod / --tokens 'assistant@pve!assistant' --roles PVEAuditor          # ... and the token. Both are needed.
+# when you want changes (start/stop/reboot) add PVEVMAdmin the same way, for the user AND the token, on the paths you choose, not on /
 ```
+
+With `--privsep 1` a token can never do more than its user, so a role given to the token alone gives nothing: Proxmox then answers with empty lists, not with an error, and the assistant sees no guests and no storage.
+
+`PVEAuditor` does not show backup **files**: Proxmox answers with an empty list. The assistant then says that it sees none and that a permission may be missing, and it looks at the backup **tasks**, which a read-only token can see.
 
 The deny list in code (see SAFETY.md) is a second wall; the Proxmox role is the first. Prefer `PVEAuditor` plus `PVEVMAdmin` on specific guests/pools over `PVEAdmin` on `/`.
 
@@ -31,7 +36,7 @@ The deny list in code (see SAFETY.md) is a second wall; the Proxmox role is the 
 sh scripts/build_mcp_servers.sh /opt/pve-assistant
 ```
 
-This clones `mcp-pve` at the pinned tag, **refuses if the commit differs from the pin**, builds it without install scripts, and creates the venv. With `--with-zabbix` in front of the path it does the same for `zabbix-mcp-server`. Review upstream diffs before you move a pin: these programs hold your Proxmox token and your Zabbix token.
+This clones `mcp-pve` at the pinned tag, **refuses if the full commit id differs from the pin**, builds it without install scripts, and creates the venv. With `--with-zabbix` in front of the path it does the same for `zabbix-mcp-server`. Review upstream diffs before you move a pin: these programs hold your Proxmox token and your Zabbix token.
 
 ## 3. Configure
 
@@ -49,13 +54,13 @@ What decides answer quality most is `[lab] description`: the names of your nodes
 python3 -m venv /opt/pve-assistant/venv && /opt/pve-assistant/venv/bin/pip install mcp==2.3.0
 install -d /opt/pve-assistant/app && cp -r src/pve_assistant /opt/pve-assistant/app/
 cp deploy/pve-assistant.service /etc/systemd/system/
-# 1) check the gate without a model, 2) look at a real answer, 3) only then start the service
+# 1) check the gate without a model (it exits with an error if a blocked action is not blocked), 2) look at a real answer, 3) only then start the service
 runuser -u assistant -- env PYTHONPATH=/opt/pve-assistant/app ASSISTANT_CONFIG=/etc/pve-assistant/config.toml \
     /opt/pve-assistant/venv/bin/python -m pve_assistant gate-eval
 runuser -u assistant -- env PYTHONPATH=/opt/pve-assistant/app ASSISTANT_CONFIG=/etc/pve-assistant/config.toml \
-    /opt/pve-assistant/venv/bin/python -m pve_assistant ask "which guests are running?"
+    ASSISTANT_DRYRUN=1 /opt/pve-assistant/venv/bin/python -m pve_assistant ask "which guests are running?"
 mkdir -p /etc/systemd/system/pve-assistant.service.d
-printf '[Service]\nEnvironment=ASSISTANT_DRYRUN=1\n' > /etc/systemd/system/pve-assistant.service.d/dryrun.conf    # writes are logged, not executed
+printf '[Service]\nEnvironment=ASSISTANT_DRYRUN=1\n' > /etc/systemd/system/pve-assistant.service.d/dryrun.conf    # changes are logged, not executed: questions, alert buttons and undo timers
 systemctl daemon-reload && systemctl enable --now pve-assistant
 ```
 

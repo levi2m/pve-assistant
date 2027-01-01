@@ -29,9 +29,7 @@ async def main():
             print("\nANSWER:", await agent.ask(" ".join(rest)))
         elif cmd == "batch":    # questions on stdin, one per line, one process
             import time
-            import os
             agent = Agent(reg)
-            agent.dry_run = os.environ.get("ASSISTANT_DRYRUN") == "1"     # ASSISTANT_DRYRUN=1: write tools are logged, never executed
             await agent.refresh_protected()
             for q in [l.strip() for l in sys.stdin if l.strip()]:
                 t = time.time()

@@ -19,13 +19,15 @@ from . import addons, config, nightly
 from .config import REVIEW_HOUR, SERVERS, STATE_DIR, TIMEZONE, load_env
 from .alerts import Alerter, ICON
 from .loop import Agent, chat
-from .memory import extract_remember
+from .gate import ACTION, toks
+from .memory import split_remember
 from .registry import Registry
 from .telegram import Telegram
 
 MEMORY_TTL = 1800        # follow-ups remember the last turns for 30 minutes
 MAX_WAITING = 3          # requests queued behind the one being answered
 MAX_QUESTION = 1000
+WATCH_S, RETRY_S = 60, 300      # how often Proxmox is looked at, and how often a missing add-on is tried again
 
 
 def log(msg):
@@ -35,7 +37,6 @@ def log(msg):
 class Service:
     def __init__(self, reg):
         self.reg, self.agent = reg, Agent(reg)
-        self.agent.dry_run = os.environ.get("ASSISTANT_DRYRUN") == "1"
         self.lock, self.waiting = asyncio.Lock(), 0
         self.memory: dict[str, list] = {}
         self.started, self.infra_errors, self.served = time.time(), 0, 0
@@ -44,20 +45,26 @@ class Service:
 
     # ---------------------------------------------------------------- one question in, one answer out
     def remember_reply(self, text):
-        """'... add to your memory that X' is done by code, so it is really saved; the model cannot write memory and used to claim it had."""
-        note = extract_remember(text)
+        """'... add to your memory that X' is done by code, so it is really saved; the model cannot write memory and used to claim it had.
+        Returns (reply or None, what is left to answer)."""
+        rest, note = split_remember(text)
         if not note:
-            return None
+            return None, text
         try:
             mid = self.agent.memory.add(note, source="owner")
+            reply = f"Saved to my memory as #{mid}: {note}." if mid else "I already have that in my memory."
         except ValueError as e:
-            return f"I did not save that: {e}."
-        rest = " I did not act on the rest of your message: I cannot undo changes by myself, tell me exactly what you want changed." if re.search(r"\bundo\b|\brevert\b|\broll ?back\b", text, re.I) else ""
-        return (f"Saved to my memory as #{mid}: {note}." if mid else "I already have that in my memory.") + rest
+            reply = f"I did not save that: {e}."
+        if re.search(r"\bundo\b|\brevert\b|\broll ?back\b", rest, re.I):
+            return reply + " I did not act on the rest of your message: I cannot undo changes by myself, tell me exactly what you want changed.", ""
+        if nightly.CORRECTION.search(rest):        # "no, that is wrong, and remember that ...": about the last answer, not a request
+            return reply + (" I did not act on the rest of your message: send it on its own if you want something changed." if ACTION.search(rest) else ""), ""
+        return reply, rest if ACTION.search(rest) or len(toks(rest)) >= 2 else ""
 
     async def handle(self, channel, who, text, remember=True):
-        if (reply := self.remember_reply(text)):
-            return reply
+        saved, text = self.remember_reply(text)
+        if saved:
+            return saved + "\n" + await self.handle(channel, who, text, remember) if text else saved
         if self.waiting >= MAX_WAITING:
             return "I am busy with other requests. Try again in a minute."
         self.waiting += 1
@@ -72,13 +79,11 @@ class Service:
                     self.infra_errors += 1
                     log(f"ask failed ({self.infra_errors}): {type(e).__name__}: {str(e)[:200]}")
                     if self.infra_errors >= 3:          # tools or model are wedged: let systemd restart a clean process
-                        log("three failures in a row: exiting for a restart")
-                        asyncio.get_running_loop().call_later(2, os._exit, 1)
+                        self.restart("three failures in a row")
                     return "I could not answer that: a tool or the model failed. It is logged."
                 dead = [name for name, n in self.reg.failures.items() if n >= 3]
                 if dead:                               # a tool server's process died: restart everything cleanly
-                    log(f"MCP server(s) not responding: {dead}; exiting for a restart")
-                    asyncio.get_running_loop().call_later(2, os._exit, 1)
+                    self.restart(f"MCP server(s) not responding: {dead}")
                 self.served += 1
                 log(f"{channel} answered in {time.time() - t0:.0f}s via {self.agent.last_tools or 'no tools'}")
                 if remember:
@@ -190,8 +195,11 @@ class Service:
         if not eid.isdigit():
             return "Unknown button."
         if kind == "ack":
-            self.reg.current_rid = None
-            is_err, text = await self.reg.call("zabbix_ack_problem", {"problem": eid, "message": "acknowledged from Telegram alert"})
+            args, audit, t0 = {"problem": eid, "message": "acknowledged from Telegram alert"}, self.agent.audit, time.time()
+            rid = self.reg.current_rid = audit.request("telegram", f"[Acknowledge button] event {eid}")
+            is_err, text = await self.reg.call("zabbix_ack_problem", args)
+            audit.call(rid, "zabbix_ack_problem", args, not is_err, len(text), int((time.time() - t0) * 1000))
+            audit.finish(rid, text, 1, int((time.time() - t0) * 1000), "error" if is_err else "ok")
             if not is_err:
                 await self.tg.clear_buttons(mid)
                 await self.tg.send("✔ " + text, reply_to=mid)
@@ -226,6 +234,32 @@ class Service:
                             await send(f"I could not undo '{lab}' automatically ({str(e)[:120]}). I will retry in an hour.")
                         except Exception:  # noqa: BLE001
                             pass
+
+    def restart(self, why):
+        log(f"{why}: exiting for a restart")
+        asyncio.get_running_loop().call_later(2, os._exit, 1)
+
+    async def watch_loop(self):
+        """Look at Proxmox every minute, so /health is true even when nobody asks, and try servers that are not connected again.
+        When one answers, a clean restart connects it: systemd starts the service again. Until then the rest keeps working."""
+        tried = time.time()
+        while True:
+            await asyncio.sleep(WATCH_S)
+            try:
+                await self.agent.directory.refresh()
+                missing = [s for s in SERVERS if s not in self.reg.sessions]
+                if not missing or (addons.CORE not in missing and time.time() - tried < RETRY_S):
+                    continue
+                tried = time.time()
+                probe = await Registry().start(only=missing)
+                back = sorted(probe.sessions)
+                with contextlib.suppress(Exception):
+                    await probe.close()
+                if back:
+                    async with self.lock:          # never in the middle of an answer
+                        return self.restart(f"{', '.join(back)} can be reached again")
+            except Exception as e:  # noqa: BLE001
+                log(f"watch failed: {type(e).__name__}: {str(e)[:150]}")
 
     async def nightly_loop(self, send):
         """Run the daily review once per local day from the configured hour; a failure is retried an hour later."""
@@ -277,7 +311,7 @@ class Service:
             return JSONResponse({"status": self.status_text(), "servers": sorted(self.reg.sessions), "errors": self.reg.errors})
 
         async def health(request):          # no auth, no details: for Zabbix or a load balancer
-            ok = addons.healthy(self.reg.sessions, SERVERS, self.reg.failures)
+            ok = addons.healthy(self.reg.sessions, SERVERS, {s: max(self.reg.failures.get(s, 0), self.reg.no_access.get(s, 0)) for s in self.reg.sessions})
             return JSONResponse({"ok": ok, "uptime_s": int(time.time() - self.started)}, status_code=200 if ok else 503)
 
         app = Starlette(routes=[Route("/ask", ask, methods=["POST"]), Route("/status", status), Route("/health", health)])
@@ -330,6 +364,7 @@ async def serve():
         tasks.append(asyncio.create_task(svc.nightly_loop(keep_local)))
         tasks.append(asyncio.create_task(svc.timer_loop(keep_local)))
         log("no Telegram settings: bridge and alerts disabled; undo timers and the daily review still run (read the review with /digest)")
+    tasks.append(asyncio.create_task(svc.watch_loop()))
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, svc.stopping.set)

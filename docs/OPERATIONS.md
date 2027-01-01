@@ -8,14 +8,14 @@
 
 ## HTTP API
 
-`POST /ask {"question": "...", "session": "optional"}`, `GET /status` (both need header `X-Api-Key`), `GET /health` (no key; 503 when Proxmox or more than one enabled server is not connected, or a tool server keeps failing – meant for Zabbix or another monitor). Rate limit 10 requests/min, 1000 characters per question. Bind it to the interface you need (`ASSISTANT_API_BIND`); without `ASSISTANT_API_KEY` the API is disabled.
+`POST /ask {"question": "...", "session": "optional"}`, `GET /status` (both need header `X-Api-Key`), `GET /health` (no key; 503 when Proxmox or more than one enabled server is not connected, a tool server keeps failing, or Proxmox cannot be reached or rejects the token; the assistant looks once a minute – meant for Zabbix or another monitor). Rate limit 10 requests/min, 1000 characters per question. Bind it to the interface you need (`ASSISTANT_API_BIND`); without `ASSISTANT_API_KEY` the API is disabled.
 
 ## Files
 
 | Path | Content |
 |---|---|
 | `/etc/pve-assistant/` | `config.toml` and the env files (secrets) |
-| `/var/lib/pve-assistant/audit.db` | every request and tool call, memory, alerts, undo timers |
+| `/var/lib/pve-assistant/audit.db` | every request and tool call (redacted, 90 days, mode 0600), memory, alerts, undo timers |
 | `…/log/YYYY-MM-DD.jsonl` | transcripts (redacted, 90 days, mode 0600) |
 | `…/snapshots`, `…/digests` | nightly lab snapshots and review texts |
 | `…/eval-*.json`, `eval-candidates.jsonl` | evaluation results; failures worth turning into cases |
@@ -25,7 +25,7 @@
 1. Edit, run `python tests/run_all.py`, copy `src/pve_assistant` to `/opt/pve-assistant/app/`.
 2. `python -m pve_assistant gate-eval` on the assistant host.
 3. Restart **only when idle**: poll `/status` until `Queue: 0`, then `systemctl restart pve-assistant`.
-4. The service exits on its own after 3 consecutive transport failures of a tool server and systemd restarts it after 15 s.
+4. The service exits on its own after 3 consecutive transport failures of a tool server and systemd restarts it after 15 s. If Proxmox was down when it started, it keeps running and tries again every minute (add-ons every 5 minutes); when the server answers, it restarts itself once to connect.
 
 ## Routine
 

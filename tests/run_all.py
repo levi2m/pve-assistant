@@ -2,8 +2,9 @@
 import importlib, os, sys, traceback, unittest
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
+import conftest  # noqa: E402,F401  before anything reads the configuration
 bad = total = skipped = 0
-for mod in ("test_gate", "test_building_blocks", "test_alerts", "test_service_offline", "test_details_button", "test_proxmox_only"):
+for mod in ("test_gate", "test_building_blocks", "test_alerts", "test_service_offline", "test_details_button", "test_proxmox_only", "test_robustness"):
     m = importlib.import_module(mod)
     for name in sorted(n for n in dir(m) if n.startswith("test_")):
         total += 1
