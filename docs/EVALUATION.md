@@ -16,7 +16,7 @@ Gate mechanics on a toy tool table (reads vs. writes, deny list, delete mode, ra
 python -m pve_assistant gate-eval
 ```
 
-About 60 questions: does at least one expected tool appear in the 6–8 offered, and none of the forbidden ones? It also proves, against the live tool list, that every deny-list name still exists, is refused by `check_call` and is never offered, and that no raw Zabbix write is ever offered or accepted. Cases for a server you do not run are skipped and counted; without Zabbix, a few Proxmox-only cases run instead. Add your own questions to `CASES` in `gate_eval.py`, under the server that answers them: put lab-specific names in `[hints]` of your config, then add cases that use them.
+About 60 questions: does at least one expected tool appear in the 6–8 offered, and none of the forbidden ones? It also proves, against the live tool list, that every deny-list name still exists, is refused by `check_call` and is never offered, and that no raw Zabbix write is ever offered or accepted. With `PVE_ACCESS_TIER=read-only` the Proxmox server has no change tools, so there is no blocked name to check and the change questions are skipped; it says so and passes. After a version change of that server, run it with `full`. With `read-execute` it always fails, because that hides only some of the blocked names. Cases for a server you do not run are skipped and counted; without Zabbix, a few Proxmox-only cases run instead. Add your own questions to `CASES` in `gate_eval.py`, under the server that answers them: put lab-specific names in `[hints]` of your config, then add cases that use them.
 
 ## 3. Answer evaluation (minutes, needs the model)
 

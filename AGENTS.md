@@ -54,7 +54,7 @@ python -m compileall -q src mcp_servers scripts tests
 
 ## Third-party servers
 
-`mcp-pve` (MIT) and `zabbix-mcp-server` (AGPL-3.0) are fetched by `scripts/build_mcp_servers.sh` at pinned tags **and commit SHAs**, and run as separate processes. Do not vendor them and do not move a pin without reviewing the upstream diff; they hold the Proxmox and Zabbix tokens. After moving a pin run `gate-eval` (the deny list is by tool name, so new upstream tools can bypass it).
+`mcp-pve` (MIT) and `zabbix-mcp-server` (AGPL-3.0) are fetched by `scripts/build_mcp_servers.sh` at pinned tags **and commit SHAs**, and run as separate processes. Do not vendor them and do not move a pin without reviewing the upstream diff; they hold the Proxmox and Zabbix tokens. After moving a pin run `gate-eval` with `PVE_ACCESS_TIER=full` (the deny list is by tool name, so new upstream tools can bypass it).
 
 ## Operating a deployment
 

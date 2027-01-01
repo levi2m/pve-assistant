@@ -145,12 +145,22 @@ def readable(x):
     return {k: readable(v) if isinstance(v, (dict, list)) else _cell(k, v) if k in BYTES | TIMES else v for k, v in x.items()}
 
 
+def whole_lines(text, limit):
+    """Plain text that is too long: as many whole lines as fit, because half a line reads like a fact."""
+    if len(text) <= limit:
+        return text
+    kept = text[:limit + 1].rpartition("\n")[0]
+    if not kept:
+        return text[:limit] + f"...[TEXT CUT: {len(text) - limit} more chars not shown]"
+    return f"{kept}\n[TEXT CUT: {text.count(chr(10)) - kept.count(chr(10))} more lines not shown]"
+
+
 def compact(text, limit=RESULT_CHARS):
     """Shrink a tool result for the model without ever cutting data mid-way: strip banners, drop nulls,
     then keep as many whole rows as fit and say how many exist. Never returns a silently partial list."""
     prefix, data = _find_json(text)
     if data is None:
-        return text if len(text) <= limit else text[:limit] + f"...[TEXT CUT: {len(text) - limit} more chars not shown]"
+        return whole_lines(text, limit)
     data = _clean(data)
     note = "(untrusted tool data)\n" if prefix else ""
     rendered = render_lists(data)
@@ -252,7 +262,7 @@ def unworded(results, error):
     """The answer when the model fails after the tools have answered: what they said, in code's words. A change that was made must not go unsaid."""
     slow = isinstance(getattr(error, "reason", error), TimeoutError)
     head = "The model was too slow to put this into words" if slow else "The model stopped answering"
-    return head + ", so here is what the tools said:\n" + "\n".join(f"{name}: {text[:1500]}" for name, text in results[-3:])
+    return head + ", so here is what the tools said:\n" + "\n".join(f"{name}: {text}" for name, text in results[-3:])      # compact() has cut them at whole rows
 
 
 UPID = re.compile(r"UPID:[^\s]+")

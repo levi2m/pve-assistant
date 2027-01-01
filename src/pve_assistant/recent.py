@@ -3,6 +3,7 @@
 A 4B model on a CPU needs minutes to read raw task lists, and it guesses node names and content types to get at the backups. This is a read
 tool like any other, built on the Proxmox server's own task list, so it needs no more rights than that."""
 import asyncio
+import contextlib
 import datetime
 import re
 import time
@@ -12,14 +13,19 @@ from .jsonutil import _find_json
 
 TOOL = "pve_recent_tasks_and_backups"
 NEEDS = ("pve_list_nodes", "pve_list_tasks")
+LOG = "pve_get_task_log"       # a move is listed under the node it left; only its log names the node it went to
 FETCH = 500                    # newest tasks read per node
+MOVES_READ = 12                # newest moves whose log is read for the node they went to
 SHOW = 4                       # single runs shown per kind of task
 BACKUP_DAYS = 7
 SCHEMA = {"type": "object", "properties": {"days": {"type": "integer", "description": "how many days back: 1 is the last 24 hours (default), 7 a week"}}, "required": []}
 DESCRIPTION = "What ran on all nodes lately, with times and results: the last backup of each node, failed tasks, and every other kind of task."
 KINDS = {"vzdump": "backup", "aptupdate": "package list update", "vzmigrate": "container moved", "qmigrate": "VM moved", "vzstart": "container started", "qmstart": "VM started",
          "vzshutdown": "container shut down", "qmshutdown": "VM shut down", "vzstop": "container hard stop", "qmstop": "VM hard stop", "vzreboot": "container rebooted", "qmreboot": "VM rebooted",
-         "vncproxy": "console opened", "vncshell": "console opened", "termproxy": "console opened", "spiceproxy": "console opened", "startall": "guests started with the node", "stopall": "guests stopped with the node"}
+         "vncproxy": "console opened", "vncshell": "console opened", "termproxy": "console opened", "spiceproxy": "console opened", "startall": "guests started with the node", "stopall": "guests stopped with the node",
+         "hamigrate": "move requested through HA"}
+MOVES = ("vzmigrate", "qmigrate", "hamigrate")
+_TARGET = re.compile(r"migration (?:of|for) (?:CT|VM) \d+ to node '?([\w.-]+)")
 
 
 def _rows(text):
@@ -40,9 +46,16 @@ def _failed(t):
     return _result(t) not in ("OK", "still running") and not _result(t).startswith("WARNINGS")
 
 
+def _where(t):
+    guest = f"guest {t['id']}" if t.get("id") else ""
+    if t.get("type") in MOVES:         # both nodes in one place, or the model fills in the missing one
+        return f"{guest} from {t['node']} to {t.get('target') or 'a node I could not read: say that you do not know which'}"
+    return f"on {t['node']}" + (f", {guest}" if guest else "")
+
+
 def _line(t):
     end = f" to {_at(t['endtime'])[-5:]}" if t.get("endtime") else ""
-    return f"{_at(t['starttime'])}{end} on {t['node']}" + (f", guest {t['id']}" if t.get("id") else "") + f": {_result(t)}"
+    return f"{_at(t['starttime'])}{end} {_where(t)}: {_result(t)}"
 
 
 def summary(tasks, nodes, days, now, notes=()):
@@ -69,7 +82,7 @@ def summary(tasks, nodes, days, now, notes=()):
     if window:
         out.append("ALL TASKS BY KIND:")
     for kind, ts in sorted(kinds.items(), key=lambda kv: -kv[1][0]["starttime"])[:15]:
-        runs = ", ".join(f"{_at(t['starttime'])} on {t['node']}" + (f" (guest {t['id']})" if t.get("id") else "") for t in ts[:SHOW])
+        runs = "; ".join(f"{_at(t['starttime'])} {_where(t)}" + (" FAILED" if _failed(t) else "") for t in ts[:SHOW])
         out.append(f"- {kind}: {len(ts)}, failed {sum(map(_failed, ts))}: {runs}" + (f" and {len(ts) - SHOW} earlier" if len(ts) > SHOW else ""))
     return "\n".join(out)
 
@@ -104,4 +117,13 @@ async def recent(reg, args):
             tasks[t.get("upid") or (t["node"], t.get("starttime"), t.get("type"), t.get("id"))] = t
     if not tasks and not notes:
         return False, ("NO TASKS SEEN on " + ", ".join(nodes) + ". This does not prove that nothing ran: Proxmox also shows none when the token may not see them. Say so.")
+    moves = sorted((t for t in tasks.values() if t.get("type") in MOVES and t.get("upid") and t.get("starttime", 0) >= now - days * 86400), key=lambda t: -t["starttime"])[:MOVES_READ]
+
+    async def target(t):
+        with contextlib.suppress(Exception):       # without the log the summary says that the node is not known
+            bad, text = await reg.call_raw(LOG, {"node": t["node"], "upid": t["upid"]})
+            if not bad and (m := _TARGET.search(text)) and m.group(1) in nodes:
+                t["target"] = m.group(1)
+    if LOG in reg.tools:
+        await asyncio.gather(*map(target, moves))
     return False, summary(tasks.values(), nodes, days, now, notes)

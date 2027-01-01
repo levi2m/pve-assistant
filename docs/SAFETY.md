@@ -21,7 +21,7 @@ The model is **not** a security boundary. A 4B model will follow an explicit req
 
 ## Residual risks you accept by using it
 
-- **A new version of a tool server can add tools that bypass the deny list**, because the list is by name. `gate-eval` fails if a listed name disappears, but it cannot know about new ones: re-read the tool list when you move a pin.
+- **A new version of a tool server can add tools that bypass the deny list**, because the list is by name. `gate-eval` fails if a listed name disappears (run it with `PVE_ACCESS_TIER=full`: a read-only tool server shows none of the names), but it cannot know about new ones: re-read the tool list when you move a pin.
 - **Docker's remote API is root on that host.** The bundled Docker server speaks to it unauthenticated; do not expose the port beyond the assistant, or put a proxy that allows only the calls you need in front of it.
 - **Delete mode goes by words.** The gate decides which server a delete is about from the first thing named after the verb (`things` in `addons.py`). An unusual word falls back to the servers the question names, so a delete tool of a server you did mention can still be offered. The one-change rule and each system's own permissions still apply; keep optional servers that have delete tools (n8n) disabled unless you need them.
 - **n8n.** Its built-in MCP lets a caller create and run workflows with HTTP, Code and SSH nodes: that is a way around every list above. It is therefore **off by default**; enable it only for a read-only token or a protected instance, and set `[n8n] protected_workflow_prefixes` for workflows that must never be run or edited. If n8n does not list its workflows (it is starting, or has more than 200), no workflow is changed at all.

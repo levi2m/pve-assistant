@@ -31,10 +31,12 @@
 
 One turn of the model may take `[limits] model_timeout_s` (300 s). When it is slower, the answer starts with "The model was too slow to put this into words" and shows what the tools said. If you see that often, give Ollama more cores or a GPU, or lower `result_chars`, before you raise the limit.
 
+In one test container with 8 GB and no GPU, Ollama grew to about 8 GB over a day and was killed for lack of memory; questions failed until it was back. If answers stop with "Connection refused", look at its memory first.
+
 ## Routine
 
 - Read the **nightly digest**: "answers to review" are the places where the model was probably wrong; "lab changes" is a free inventory diff; "eval candidates" are tomorrow's test cases.
-- After a Proxmox/Zabbix/MCP upgrade: `gate-eval` (deny list still complete?), then `answer-eval`.
+- After a Proxmox/Zabbix/MCP upgrade: `gate-eval` with `PVE_ACCESS_TIER=full` (deny list still complete?), then `answer-eval`.
 - A new guest is known by name within a minute; `/status` shows how many are. Add to `[hints]` only Docker container names and guests whose name is an ordinary word.
 - Open undo timers (`/status`) are things the assistant disabled and will re-enable; they survive restarts.
 

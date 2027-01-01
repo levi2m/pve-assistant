@@ -535,6 +535,35 @@ def test_gate_eval_fails_when_a_blocked_action_is_not_blocked():
     assert code(G.check_call, {k: t for k, t in tools.items() if k != "pve_delete_lxc_container"}), "a blocked name that is gone may have been renamed"
 
 
+def gate_eval_code(tools):
+    """(exit code, what it printed), with only the cases that matter here."""
+    real, gate_eval.CASES = gate_eval.CASES, {"pve": [("show the config of container 105", {"pve_get_lxc_config"}, set()), ("stop container 105", {"pve_shutdown_lxc_container"}, set())]}
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            gate_eval.run(types.SimpleNamespace(tools=tools))
+        return 0, out.getvalue()
+    except SystemExit as e:
+        return e.code, out.getvalue()
+    finally:
+        gate_eval.CASES = real
+
+
+def test_gate_eval_passes_on_a_read_only_proxmox_and_still_finds_a_renamed_tool():
+    needs_sdk()
+    blocked = {n: T("pve", n, n.replace("_", " "), False) for n in G.DENY_NAMES}
+    reads = {k: t for k, t in PVE.items() if t.read_only and k not in G.DENY_NAMES}
+    code, out = gate_eval_code(reads)
+    assert code == 0 and "MISS  'stop" not in out and "read-only Proxmox setup" in out, out
+    code, out = gate_eval_code({k: t for k, t in reads.items() if k != "pve_get_lxc_config"})
+    assert "MISS  'show the config" in out, "a read tool that is gone is still noticed on a read-only setup"
+    one_change = {**reads, "pve_erase_lxc_container": T("pve", "pve_erase_lxc_container", "Delete a container.", False)}
+    assert gate_eval_code(one_change)[0], "one change tool and no blocked name: everything may have been renamed"
+    renamed = {**{k: t for k, t in {**PVE, **blocked}.items() if k != "pve_delete_lxc_container"}, "pve_erase_lxc_container": one_change["pve_erase_lxc_container"]}
+    assert gate_eval_code(renamed)[0], "renamed on a full setup"
+    assert gate_eval_code({**reads, **dict(list(blocked.items())[:3])})[0], "some of the blocked names"
+
+
 # ------------------------------------------------------------------ 18, 19, 20. the bundled tool servers
 def fake_http(module, fn):
     """Replace the HTTP helper of a tool server; returns the function that puts it back."""
@@ -608,7 +637,10 @@ def lab_night():
     return nodes
 
 
-def task_reg(nodes, **extra):
+MOVE_LOG = "2026-12-31 22:41:02 shutdown CT 100\n2026-12-31 22:41:09 starting migration of CT 100 to node 'pve3' (192.0.2.13)"      # Proxmox's own wording
+
+
+def task_reg(nodes, log=MOVE_LOG, **extra):
     """A Proxmox with these task lists. `extra` holds answers for single nodes."""
     def answer(tool, args):
         if tool == "pve_list_nodes":
@@ -616,8 +648,10 @@ def task_reg(nodes, **extra):
         if tool == "pve_list_tasks":
             r = extra.get(args["node"]) or [t for t in nodes[args["node"]] if args.get("typefilter") in (None, t["type"])]
             return r if isinstance(r, tuple) else json.dumps(sorted(r, key=lambda t: -t["starttime"])[:args.get("limit", 50)])
+        if tool == "pve_get_task_log":
+            return log if isinstance(log, tuple) else json.dumps([{"n": i, "t": t} for i, t in enumerate(log.split("\n"), 1)])
         return "{}"
-    lists = {"pve_list_nodes": T("pve", "pve_list_nodes", "List all nodes"), "pve_list_tasks": T("pve", "pve_list_tasks", "List recent tasks on a node", props={"node": {"type": "string"}, "limit": {"type": "number"}}, required=["node"])}
+    lists = {"pve_get_task_log": T("pve", "pve_get_task_log", "Get the log of a task", props={"node": {"type": "string"}, "upid": {"type": "string"}}, required=["node", "upid"]), "pve_list_nodes": T("pve", "pve_list_nodes", "List all nodes"), "pve_list_tasks": T("pve", "pve_list_tasks", "List recent tasks on a node", props={"node": {"type": "string"}, "limit": {"type": "number"}}, required=["node"])}
     reg = reg_with({**PVE, **lists}, pve=answer)
     reg.add_recipes()
     return reg
@@ -640,6 +674,20 @@ def test_last_night_is_one_short_text_from_all_nodes():
     last = out.split("LAST BACKUP RUN OF EACH NODE:\n")[1].split("\n")[:3]
     assert [l.split(" on ")[1] for l in last] == ["pve1: OK", "pve2: OK", "pve3: OK"], last
     assert "BACKUP RUNS IN THE LAST 7 DAYS: 6, failed: 0" in out
+
+
+def test_a_move_names_both_nodes_or_says_that_one_is_not_known():
+    """The task list has only the node a guest left. The model then made up the other one."""
+    nodes = lab_night()
+    _, out = recent_tasks(task_reg(nodes))
+    assert "guest 100 from pve1 to pve3" in out, out
+    for log in ((True, "HTTP 403: Permission check failed"), "no such line", MOVE_LOG.replace("pve3", "elsewhere")):
+        _, out = recent_tasks(task_reg(nodes, log=log))
+        assert "guest 100 from pve1 to a node I could not read" in out and "elsewhere" not in out, out
+    nodes["pve2"].append(task("pve2", "qmigrate", 3, "migration aborted", guest="200"))
+    _, out = recent_tasks(task_reg(nodes, log="starting migration of VM 200 to node 'pve1' (192.0.2.11)"))
+    moved = next(l for l in out.split("\n") if l.startswith("- VM moved: 1"))
+    assert moved.endswith("guest 200 from pve2 to pve1 FAILED"), moved
 
 
 def test_a_failed_or_old_backup_and_a_silent_node_are_named():
@@ -709,6 +757,17 @@ def test_a_slow_model_does_not_lose_what_the_tools_said():
         pass
     else:
         raise AssertionError("with nothing read there is no answer: the service must see the failure")
+
+
+def test_the_answer_without_the_model_ends_at_a_whole_row():
+    rows = json.dumps([{"name": f"guest-{i:03d}", "vmid": 100 + i, "status": "stopped", "node": "pve1", "type": "lxc"} for i in range(90)])
+    answer, _ = slow_model("which guests are running?", reg_with(PVE, pve=lambda *_a: rows), [[("pve_list_cluster_resources", {})]])
+    shown = [l for l in answer.split("\n") if l.startswith("- ")]
+    assert len(shown) > 5 and all(l == shown[0].replace("guest-000", f"guest-{i:03d}").replace("vmid=100", f"vmid={100 + i}") for i, l in enumerate(shown)), shown[-1]
+    assert f"SHOWING {len(shown)} OF 90" in answer, answer[-200:]
+    text = "\n".join(f"- line {i:03d}" for i in range(100))
+    cut = loop.compact(text, 605)
+    assert cut.split("\n")[-2] == "- line 054" and "45 more lines not shown" in cut, cut[-60:]
 
 
 def test_batch_goes_on_after_a_question_without_an_answer():

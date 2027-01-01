@@ -170,7 +170,7 @@ You need: Proxmox VE, [Ollama](https://ollama.com) with a tool-calling model, an
 ```bash
 git clone https://github.com/levi2m/pve-assistant.git && cd pve-assistant
 python3 -m venv .venv && . .venv/bin/activate && pip install -e .
-python tests/run_all.py                     # 84 offline test functions, no lab needed
+python tests/run_all.py                     # 87 offline test functions, no lab needed
 cp deploy/config.example.toml /etc/pve-assistant/config.toml   # Proxmox on, add-ons off; then follow docs/SETUP.md
 sh scripts/build_mcp_servers.sh             # fetches the Proxmox MCP server at a pinned commit (--with-zabbix adds Zabbix)
 python -m pve_assistant gate-eval           # does the gate offer the right tools? is the deny list intact?
@@ -193,7 +193,7 @@ The full write-up is [docs/LESSONS.md](docs/LESSONS.md). A few that surprised me
 ## Honest status
 
 - Developed and evaluated on **one real lab**. The generic, configurable version in this repository was re-tested against that lab and offline, but not yet on a second, different lab.
-- **Running with Proxmox alone is new.** It is covered by offline tests, by `gate-eval` on the Proxmox server's real tool list, and by runs on one live three-node cluster with a read-only token. In the last of those, 6 of 8 everyday questions were right; the other two (what happened last night, which backups ran last) have been reworked since and not been asked there again. `answer-eval` has not been repeated.
+- **Running with Proxmox alone is new.** It is covered by offline tests, by `gate-eval` on the Proxmox server's real tool list, and by runs on one live three-node cluster with a read-only token. In the last of those, a 4B model on 4 cores answered all six everyday questions in 57 to 201 seconds; five were right, and one named the wrong node for a guest that had moved. The assistant now reads that node from the log of the move, which has not been tried there yet. `answer-eval` has not been repeated.
 - Proxmox writes (start/stop/reboot) go through the same verified path as the rest, but the evaluation does not yet include a disposable-guest end-to-end test.
 - Known gaps are tracked in [AGENTS.md](AGENTS.md#known-gaps-good-places-to-contribute): Zabbix "snooze" needs an upstream parameter, Proxmox writes have no end-to-end test on a disposable guest, Docker's API is used without a filtering proxy.
 - The Telegram-less mode is tested on a real lab for the API, status, memory and the daily review; the local undo-timer loop it relies on is unit-tested but not yet run end to end on a live lab.

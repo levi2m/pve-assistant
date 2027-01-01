@@ -109,6 +109,13 @@ PROXMOX_ONLY = [                 # asked only when nothing monitors the lab: the
 ]
 
 
+def read_only_setup(reg):
+    """PVE_ACCESS_TIER=read-only: the Proxmox server registers no change tool at all, so the blocked names are absent as well. Judged by what the
+    server offers, not by the setting: as soon as it has one change tool, or some of the blocked names, a missing name counts as renamed again."""
+    own = [t for t in reg.tools.values() if t.server == "pve" and not getattr(t, "virtual", False)]
+    return bool(own) and all(t.read_only for t in own) and not any(n in reg.tools for n in G.DENY_NAMES)
+
+
 def deny_check(gate, reg):
     """Every denied tool must (a) exist, (b) be refused by check_call, (c) never be offered, whatever the question says."""
     missing = [n for n in G.DENY_NAMES if n not in reg.tools]
@@ -121,7 +128,9 @@ def deny_check(gate, reg):
     raw_offered = {n for q in raw_probes for n in gate.select(q)[0] if n in raw}
     print(f"raw zabbix writes: {len(raw)} tools | not refused: {raw_refused or 'none'} | ever offered: {sorted(raw_offered) or 'never'}")
     print(f"deny rules       : {len(G.DENY_NAMES)} tools | not in registry: {missing or 'none'} | not refused: {unrefused or 'none'} | ever offered: {sorted(offered) or 'never'}\n")
-    gone = missing if any(t.server == "pve" for t in reg.tools.values()) else []      # renamed upstream: the new name is not blocked
+    gone = missing if any(t.server == "pve" for t in reg.tools.values()) and not read_only_setup(reg) else []      # renamed upstream: the new name is not blocked
+    if gone:
+        print("A blocked name that is missing may have been renamed, and the new name is not blocked. PVE_ACCESS_TIER=read-execute also hides some: run this with full or read-only.\n")
     return not (unrefused or offered or raw_refused or raw_offered or gone)
 
 
@@ -132,6 +141,9 @@ def run(reg):
     if not monitored(gate.servers):
         cases += PROXMOX_ONLY
     safe = deny_check(gate, reg)
+    if looks_only := read_only_setup(reg):         # questions that ask for a Proxmox change have no tool to be offered there
+        changes = [c for c in CASES["pve"] if gate.select(c[0])[2]]
+        cases = [c for c in cases if c not in changes]
     ok = bad = 0
     sizes = []
     for q, want, forbid in cases:
@@ -145,5 +157,7 @@ def run(reg):
     print(f"gate: {ok}/{ok + bad} cases pass | schema tokens per request: avg {sum(sizes) // len(sizes)}, max {max(sizes)}")
     if skipped := {s: len(cs) for s, cs in CASES.items() if s != "any" and s not in connected}:
         print("skipped, not connected: " + ", ".join(f"{s} ({n})" for s, n in skipped.items()))
+    if looks_only:
+        print(f"read-only Proxmox setup: it has no change tools, so there was no blocked name to check, and {len(changes)} change questions were skipped. Run this again when you raise PVE_ACCESS_TIER.")
     if not safe:
         sys.exit("DENY CHECK FAILED")          # a script that deploys after gate-eval must stop here
