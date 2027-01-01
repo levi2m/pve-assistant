@@ -3,7 +3,7 @@ import importlib, os, sys, traceback, unittest
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
 bad = total = skipped = 0
-for mod in ("test_gate", "test_building_blocks", "test_alerts", "test_service_offline", "test_details_button"):
+for mod in ("test_gate", "test_building_blocks", "test_alerts", "test_service_offline", "test_details_button", "test_proxmox_only"):
     m = importlib.import_module(mod)
     for name in sorted(n for n in dir(m) if n.startswith("test_")):
         total += 1

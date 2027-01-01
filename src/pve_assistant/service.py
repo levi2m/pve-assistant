@@ -15,8 +15,8 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from . import config, nightly
-from .config import REVIEW_HOUR, STATE_DIR, TIMEZONE, load_env
+from . import addons, config, nightly
+from .config import REVIEW_HOUR, SERVERS, STATE_DIR, TIMEZONE, load_env
 from .alerts import Alerter, ICON
 from .loop import Agent, chat
 from .memory import extract_remember
@@ -95,6 +95,7 @@ class Service:
         errs = f"; unavailable: {', '.join(self.reg.errors)}" if self.reg.errors else ""
         return (f"Assistant up {up // 3600}h{up % 3600 // 60:02d}m, model {config.MODEL}\n"
                 f"MCP servers: {len(self.reg.sessions)} connected{errs}, {len(self.reg.tools)} tools\n"
+                f"Guests known by name: {sum(map(len, self.agent.directory.guests.values()))}\n"
                 f"Answered {self.served} since start, {n} in the last hour. Queue: {self.waiting}\n"
                 f"Memory: {len(self.agent.memory.list('approved'))} notes, {len(self.agent.memory.list('proposed'))} waiting for approval. Daily review at {REVIEW_HOUR}:00.\n"
                 f"Undo timers: {self.agent.timers.describe()}"
@@ -109,7 +110,8 @@ class Service:
             return ("I answer questions about the lab and can make one change per request.\n"
                     "/status  health of the assistant\n/clear  forget this conversation\n"
                     "/remember <fact>  teach me a fact about the lab\n/memory  what I remember and what waits for approval\n"
-                    "/approve N|all, /reject N, /forget N  manage memory\n/digest  last daily review\n/review  run the daily review now\n/alerts  open alerts   /fixes <text>  past fixes   /mute <hours>, /unmute")
+                    "/approve N|all, /reject N, /forget N  manage memory\n/digest  last daily review\n/review  run the daily review now"
+                    + ("\n/alerts  open alerts   /fixes <text>  past fixes   /mute <hours>, /unmute" if self.alerts else ""))
         if cmd == "/status":
             return self.status_text()
         if cmd == "/clear":
@@ -149,6 +151,8 @@ class Service:
                 return f"Note #{nid} approved." if res == "ok" else "No such note."
             return f"Note #{nid} rejected." if mem.set_status(nid, "rejected") else "No such note."
         if cmd in ("/alerts", "/fixes", "/mute", "/unmute") and self.alerts is None:
+            if not addons.monitored(SERVERS):
+                return "Alerts are off: they need the Zabbix add-on, which is not set up. Proxmox sends its own notifications about backups and replication."
             return "Alerts are off: they need the Telegram bridge (no telegram.env). Zabbix keeps alerting through its own media types."
         if cmd == "/alerts":
             st = self.alerts.store
@@ -273,7 +277,7 @@ class Service:
             return JSONResponse({"status": self.status_text(), "servers": sorted(self.reg.sessions), "errors": self.reg.errors})
 
         async def health(request):          # no auth, no details: for Zabbix or a load balancer
-            ok = len(self.reg.sessions) >= 4 and not any(n >= 2 for n in self.reg.failures.values())
+            ok = addons.healthy(self.reg.sessions, SERVERS, self.reg.failures)
             return JSONResponse({"ok": ok, "uptime_s": int(time.time() - self.started)}, status_code=200 if ok else 503)
 
         app = Starlette(routes=[Route("/ask", ask, methods=["POST"]), Route("/status", status), Route("/health", health)])
@@ -288,6 +292,7 @@ async def serve():
     log(f"connected: {sorted(reg.sessions)}; errors: {reg.errors or 'none'}; tools: {len(reg.tools)}")
     svc = Service(reg)
     await svc.agent.refresh_protected()
+    await svc.agent.directory.refresh()
     asyncio.get_running_loop().run_in_executor(None, lambda: chat([{"role": "user", "content": "ok"}], None, num_ctx=512, num_predict=1))   # warm the model
     tasks = []
     key = svc_env.get("ASSISTANT_API_KEY", "")
@@ -302,12 +307,15 @@ async def serve():
     if tg_env.get("TELEGRAM_BOT_TOKEN") and tg_env.get("TELEGRAM_CHAT_ID"):
         tg = Telegram(tg_env["TELEGRAM_BOT_TOKEN"], tg_env["TELEGRAM_CHAT_ID"], svc.telegram_handler, log, svc.alert_callback)
         svc.tg = tg
-        svc.alerts = Alerter(svc, tg)
         tasks.append(asyncio.create_task(tg.run()))
         tasks.append(asyncio.create_task(svc.nightly_loop(tg.send)))
         tasks.append(asyncio.create_task(svc.timer_loop(tg.send)))
-        tasks.append(asyncio.create_task(svc.alerts.loop()))
-        log(f"alerts: high+ at once, average after {svc.alerts.cfg.persist_min} min, quiet {svc.alerts.cfg.quiet_start}:00-{svc.alerts.cfg.quiet_end}:00, polling every {svc.alerts.cfg.poll_s} s")
+        if addons.monitored(SERVERS):              # configured is enough: when Zabbix is down, the alert loop is what says so
+            svc.alerts = Alerter(svc, tg)
+            tasks.append(asyncio.create_task(svc.alerts.loop()))
+            log(f"alerts: high+ at once, average after {svc.alerts.cfg.persist_min} min, quiet {svc.alerts.cfg.quiet_start}:00-{svc.alerts.cfg.quiet_end}:00, polling every {svc.alerts.cfg.poll_s} s")
+        else:
+            log("no Zabbix: alerts are off, everything else works")
         log(f"Telegram bridge polling; daily review scheduled for {REVIEW_HOUR}:00 {TIMEZONE}")
         if os.path.exists(os.path.join(STATE_DIR, "notify-once")):
             os.remove(os.path.join(STATE_DIR, "notify-once"))

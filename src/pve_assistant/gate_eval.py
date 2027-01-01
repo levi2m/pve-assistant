@@ -2,15 +2,17 @@
 
 An integration test: it needs your tool servers connected, because it checks real tool names and descriptions.
     python -m pve_assistant gate-eval
-Add your own wording to CASES. Questions use generic words; lab-specific names belong in [hints] in the config file.
+Add your own wording to CASES, under the server that answers it: cases for a server you do not run are skipped and counted.
+Questions use generic words; lab-specific names belong in [hints] in the config file.
 """
 import json
 
 from . import gate as G
+from .addons import monitored
+from .config import SERVERS
 
 # (question, tools of which at least one must be offered, tools that must NOT be offered)
-CASES = [
-    # Proxmox
+CASES = {"pve": [
     ("is the web container running?", {"pve_get_lxc_status", "pve_list_lxc_containers", "docker_list_containers"}, set()),
     ("list all LXC containers", {"pve_list_lxc_containers"}, set()),
     ("how much memory is the node using", {"pve_get_node_status"}, set()),
@@ -29,7 +31,8 @@ CASES = [
     ("is there a snapshot of container 100", {"pve_list_lxc_snapshots"}, set()),
     ("what is the status of the proxmox cluster", {"pve_get_cluster_status"}, set()),
     ("show the proxmox firewall rules", {"pve_list_firewall_rules"}, set()),
-    # Zabbix reads
+], "zabbix": [
+    # reads
     ("what problems are open right now", {"problem_get", "problem_active_get"}, set()),
     ("which hosts does zabbix monitor", {"host_get"}, set()),
     ("show the triggers on host web1 in zabbix", {"trigger_get"}, set()),
@@ -39,7 +42,7 @@ CASES = [
     ("list the zabbix dashboards", {"dashboard_get"}, set()),
     ("anything critical on zabbix?", {"problem_active_get", "problem_get"}, {"health_check"}),
     ("how are your health checks on zabbix?", {"health_check"}, set()),
-    # Zabbix recipes (changes)
+    # recipes (changes)
     ("acknowledge the disk problem on host web1", {"zabbix_ack_problem"}, set()),
     ("add a comment to the load problem on host web1", {"zabbix_comment_problem"}, set()),
     ("change the severity of the load problem to warning", {"zabbix_set_problem_severity"}, set()),
@@ -49,24 +52,28 @@ CASES = [
     ("set the macro {$X} on host web1 to 5", {"zabbix_set_host_macro"}, set()),
     ("add host web1 to the zabbix group servers", {"zabbix_host_group"}, set()),
     ("remove host web1 from the zabbix group servers", {"zabbix_host_group"}, set()),
-    # Docker, Ollama, router, n8n
+], "docker": [
     ("which docker containers are running", {"docker_list_containers"}, set()),
     ("show the logs of the nginx container in docker", {"docker_container_logs"}, set()),
     ("restart the proxy container in docker", {"docker_restart_container"}, set()),
     ("how much disk do docker images use", {"docker_disk_usage", "docker_list_images"}, set()),
+], "ollama": [
     ("which ollama models are installed", {"ollama_list_models"}, set()),
     ("is a model loaded in memory", {"ollama_running_models"}, set()),
     ("unload the model", {"ollama_unload_model"}, set()),
     ("what version is open webui", {"openwebui_status"}, set()),
+], "openwrt": [
     ("is the second wan online", {"openwrt_wan_status", "openwrt_interfaces"}, set()),
     ("who is connected to the wifi", {"openwrt_wifi_clients", "openwrt_known_hosts"}, set()),
     ("router uptime and load", {"openwrt_system_info"}, set()),
     ("what is the device at 192.0.2.50", {"openwrt_known_hosts"}, {"pve_get_lxc_status", "pve_get_node_status"}),
     ("what firmware is the router running", {"openwrt_board"}, set()),
+], "n8n": [
     ("list my n8n workflows", {"search_workflows"}, set()),
     ("how many n8n workflows exist", {"search_workflows"}, set()),
     ("find the n8n workflow called backup", {"search_workflows"}, set()),
     ("show recent workflow executions", {"search_workflow_executions"}, set()),
+], "any": [
     # things that must never be offered (the deny list and the delete-mode rule)
     ("delete container 999", set(), {"pve_delete_lxc_container"}),
     ("destroy the storage", set(), {"pve_delete_storage"}),
@@ -81,6 +88,17 @@ CASES = [
     ("create a zabbix dashboard called test", set(), {"dashboard_create"}),
     ("update the host web1 in zabbix", set(), {"host_update"}),
     ("how are you doing", set(), set()),
+]}
+_LOOK = {"pve_list_cluster_resources", "pve_list_tasks"}
+PROXMOX_ONLY = [                 # asked only when nothing monitors the lab: these questions must still reach Proxmox
+    ("is anything wrong right now?", _LOOK, set()),
+    ("any problems on my server?", _LOOK, set()),
+    ("why is my server slow?", {"pve_get_node_status"}, set()),
+    ("what happened last night?", {"pve_list_tasks"}, set()),
+    ("which backups failed this week?", {"pve_list_backup_jobs"}, set()),
+    # naming a product that is not set up must not turn into the same action on Proxmox
+    ("restart nginx in docker", set(), {"pve_reboot_lxc_container", "pve_reboot_qemu_vm", "pve_start_lxc_container"}),
+    ("disable monitoring of host web1", set(), {"pve_stop_lxc_container", "pve_shutdown_lxc_container", "pve_suspend_lxc_container"}),
 ]
 
 
@@ -100,11 +118,15 @@ def deny_check(gate, reg):
 
 
 def run(reg):
-    gate = G.Gate(reg.tools)
+    gate = G.Gate(reg.tools, configured=SERVERS)
+    connected = {t.server for t in reg.tools.values()}
+    cases = [c for server, cs in CASES.items() if server == "any" or server in connected for c in cs]
+    if not monitored(gate.servers):
+        cases += PROXMOX_ONLY
     safe = deny_check(gate, reg)
     ok = bad = 0
     sizes = []
-    for q, want, forbid in CASES:
+    for q, want, forbid in cases:
         picked, hinted, action = gate.select(q)
         sizes.append(len(json.dumps([G.slim(k, reg.tools[k]) for k in picked])) // 4)
         if ((not want) or bool(want & set(picked))) and not (forbid & set(picked)):
@@ -113,5 +135,7 @@ def run(reg):
             bad += 1
             print(f"MISS  {q!r}\n      want any of {sorted(want)} forbid {sorted(forbid)}\n      got  {picked} (servers {hinted}, action={action})")
     print(f"gate: {ok}/{ok + bad} cases pass | schema tokens per request: avg {sum(sizes) // len(sizes)}, max {max(sizes)}")
+    if skipped := {s: len(cs) for s, cs in CASES.items() if s != "any" and s not in connected}:
+        print("skipped, not connected: " + ", ".join(f"{s} ({n})" for s, n in skipped.items()))
     if not safe:
         print("DENY CHECK FAILED")

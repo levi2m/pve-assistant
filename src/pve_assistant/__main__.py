@@ -2,7 +2,9 @@ import asyncio
 import json
 import sys
 
+from .config import SERVERS
 from .gate import Gate
+from .guests import Directory
 from .loop import Agent
 from .registry import Registry
 
@@ -17,7 +19,9 @@ async def main():
         if reg.errors:
             print("server errors:", json.dumps(reg.errors))
         if cmd == "tools":      # gate only, no model: python -m pve_assistant tools "question"
-            picked, hinted, action = Gate(reg.tools).select(" ".join(rest))
+            gate = Gate(reg.tools, configured=SERVERS)
+            gate.guests = await Directory(reg).refresh()
+            picked, hinted, action = gate.select(" ".join(rest))
             print(hinted, "action" if action else "read-only", picked)
         elif cmd == "ask":
             agent = Agent(reg)

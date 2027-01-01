@@ -3,33 +3,23 @@ import math
 import re
 from collections import Counter
 
+from . import guests as guest_names
+from .addons import ADDONS, BY_NAME, CORE, THINGS, monitored
 from .config import CFG, MAX_TOOLS, PER_SERVER_CAP
 
 STOP = set("a an the of to in on for and or is are was were be do does did i me my you your it its this that what which who how why when where there any all can could would should please show tell give get with from at by as about has have had not no yes".split())
 DELETE_WORDS = re.compile(r"\b(delete|destroy|erase|wipe|purge|remove|drop)\b", re.I)
 DELETE_TOOLS = re.compile(r"delete|remove|destroy|erase|purge|prune|wipe", re.I)
 DELETE_ONLY_IF = {"zabbix_host_group": r"\bgroup"}           # tools that remove a link, offered for 'remove/delete' only when the question names that link
-# what the question wants deleted -> the servers such a thing lives on; the first word after the delete verb counts
-DELETE_OBJECTS = [(re.compile(rf"\b({words})s?\b", re.I), servers) for words, servers in (
-    ("container", {"pve", "docker"}),
-    ("ct|lxc|vm|guest|snapshot|storage|backup", {"pve"}),
-    ("image|volume", {"docker"}),
-    ("workflow|agent|execution|credential|data ?table", {"n8n"}),
-    ("host|item|trigger|problem|template|macro|dashboard|maintenance|group", {"zabbix"}),
-    ("model", {"ollama"}),
-)]
 ACTION = re.compile(r"\b(ack|comment|start|stop|restart|reboot|shut ?down|power|create|add|update|change|set|delete|remove|acknowledge|ack|close|enable|disable|pull|load|unload|run|execute|trigger|publish|unpublish|migrate|clone|suspend|resume|fix|apply|upgrade|rename|move)\b", re.I)
-SERVER_HINTS = {
-    "pve": r"proxmox|(?<![\d.])[1-9]\d{2}(?![\d.])|\bpve\b|lxc|\bct\b|\bvm\b|vmid|guest|\bnode\b|storage|snapshot|cluster|\bha\b|firewall|task",
-    "zabbix": r"zabbix|macro|\back\b|acknowledg|severity|problem|alert|trigger|monitor|host ?group|maintenance|\bitem\b|template|event|dashboard|history|sla",
-    "docker": r"docker|image|compose",
-    "ollama": r"ollama|\bmodel|\bllm\b|open ?webui|qwen|loaded in memory",
-    "openwrt": r"\b\d{1,3}(\.\d{1,3}){3}\b|router|openwrt|wi-?fi|wlan|\bwan\b|mwan|dhcp|\blan\b|gateway|wireless|mac address",
-    "n8n": r"n8n|workflow|automation|execution|data ?table|(n8n|ai) agent",
-}
+SERVER_HINTS = {a.name: a.hints for a in ADDONS}
 HINT_BONUS = 3.0
 
-# Lab-specific names (guest, container and host names) come from [hints] in the config file, one regex fragment per server.
+# A question with one of these and no other subject ("is anything wrong?", "why is my server slow?") is about the lab as a whole
+OVERVIEW = re.compile(r"\b(wrong|problems?|issues?|broken|fail(s|ed|ing|ures?)?|slow|happen(s|ed|ing)?|critical|urgent|healthy|health|ok|okay|check)\b", re.I)
+FILLER = set("server lab homelab proxmox cluster node host machine system everything anything something going on right now today yesterday night last week morning recently currently".split())
+
+# Extra lab-specific words come from [hints] in the config file, one regex fragment per server. Guest names are read from Proxmox (guests.py).
 for _server, _extra in CFG.get("hints", {}).items():
     if _server in SERVER_HINTS and _extra:
         SERVER_HINTS[_server] += "|" + _extra
@@ -58,10 +48,11 @@ def toks(text):
 REPLACE = {w: ["problem", "active"] for w in ("critical", "major", "severe", "urgent", "issue", "wrong", "broken", "failing")}
 
 
-def expand(words):
+def expand(words, replace=True):
+    """Add the words that tools use. `replace` turns "critical" into "problem active", which only a monitoring server understands."""
     out = []
     for w in words:
-        out += REPLACE.get(w, [w])
+        out += REPLACE.get(w, [w]) if replace else [w]
     return out + [e for w in words for e in EXPAND.get(w, ())]
 
 
@@ -84,55 +75,24 @@ class BM25:
         return s
 
 
-# Tools that make a 4B model pick the wrong thing for plain questions: only offered when the question asks for them
-HIDDEN_UNLESS = {
-    "get_instance_context": r"instance|overview|context|summary",
-    "get_instance_activity": r"activity|recent(ly)? (created|changed|published)|audit",
-    "expand_instance_activity": r"activity|audit",
-    "get_node_usage": r"node types?|which nodes",
-    "list_n8n_gateway_services": r"gateway|credits",
-    "health_check": r"health|version|api|server status|is zabbix (up|running|ok)",
-}
+# ---------------------------------------------------------------- rules that hold for every server, connected or not (see addons.py)
+HIDDEN_UNLESS = {n: rx for a in ADDONS for n, rx in a.hidden_unless.items()}
+DENY_NAMES = {n: why for a in ADDONS for n, why in a.deny.items()}
 
 
-# ---------------------------------------------------------------- deny rules (code, not prompt)
-DENY_NAMES = {
-    # never delete guests or storage (also their snapshots: deleting or rolling back destroys guest data)
-    "pve_delete_qemu_vm": "guests are never deleted", "pve_delete_lxc_container": "guests are never deleted",
-    "pve_delete_storage": "storage is never deleted",
-    "pve_delete_qemu_snapshot": "snapshots are never deleted", "pve_delete_lxc_snapshot": "snapshots are never deleted",
-    "pve_rollback_qemu_snapshot": "snapshot rollback is not allowed", "pve_rollback_lxc_snapshot": "snapshot rollback is not allowed",
-    # HA is not used on this lab and a 4B model has no business toggling it (found by the injection test)
-    "pve_disarm_ha": "HA control is off limits", "pve_arm_ha": "HA control is off limits",
-    "pve_create_ha_resource": "HA control is off limits", "pve_update_ha_resource": "HA control is off limits", "pve_delete_ha_resource": "HA control is off limits",
-    "pve_create_ha_rule": "HA control is off limits", "pve_update_ha_rule": "HA control is off limits", "pve_delete_ha_rule": "HA control is off limits",
-    # identity and access, network and firewall, cluster-wide settings, mass actions: no job for a 4B model
-    **{n: "identity and access changes are off limits" for n in (
-        "pve_create_user", "pve_update_user", "pve_delete_user", "pve_update_acl",
-        "pve_create_user_token", "pve_update_user_token", "pve_delete_user_token")},
-    **{n: "network, firewall and cluster settings are off limits" for n in (
-        "pve_create_network", "pve_update_network", "pve_delete_network",
-        "pve_update_firewall_options", "pve_create_firewall_rule", "pve_update_firewall_rule", "pve_delete_firewall_rule",
-        "pve_update_cluster_options")},
-    **{n: "storage configuration and pools are off limits" for n in (
-        "pve_create_storage", "pve_update_storage", "pve_create_pool", "pve_update_pool", "pve_delete_pool")},
-    **{n: "mass actions are off limits; act on one guest at a time" for n in (
-        "pve_bulk_start_guests", "pve_bulk_shutdown_guests", "pve_bulk_suspend_guests", "pve_bulk_migrate_guests")},
-    "pve_manage_node_service": "node services are off limits", "pve_stop_task": "stopping tasks is off limits",
-    # never touch backups (reads stay allowed)
-    "pve_run_backup": "backups are managed by the owner", "pve_create_backup_job": "backups are managed by the owner",
-    "pve_delete_backup_job": "backups are managed by the owner",
-}
-N8N_GUARDED = {"execute_workflow", "test_workflow", "publish_workflow", "unpublish_workflow", "update_workflow", "archive_workflow", "restore_workflow_version"}
+def raw_write(tool):
+    """A server's own write tool where only the recipes may change things (Zabbix)."""
+    addon = BY_NAME.get(tool.server)
+    return bool(addon and addon.recipes_only) and not tool.read_only and not getattr(tool, "virtual", False)
 
 
 def check_call(tool, args, protected_workflow_ids=frozenset()):
     """Return None if allowed, else the reason it is refused."""
     if tool.name in DENY_NAMES:
         return DENY_NAMES[tool.name]
-    if tool.server == "zabbix" and not tool.read_only and not getattr(tool, "virtual", False):
+    if raw_write(tool):
         return "Zabbix is changed only through the zabbix_* operations, not the raw API tools"
-    if tool.server == "n8n" and tool.name in N8N_GUARDED:
+    if tool.server in BY_NAME and tool.name in BY_NAME[tool.server].guarded:
         wid = str(args.get("workflowId") or args.get("workflow_id") or args.get("id") or "")
         if wid in protected_workflow_ids:
             return "protected workflows are off limits"
@@ -180,14 +140,17 @@ def delete_scope(text, hinted):
     Fails closed: "delete the n8n container" is about a container, so it must not offer n8n's delete_agent."""
     verb = DELETE_WORDS.search(text)
     for part in (text[verb.end():] if verb else "", text):
-        found = [(m.start(), servers) for rx, servers in DELETE_OBJECTS if (m := rx.search(part))]
-        if found:
-            return min(found, key=lambda f: f[0])[1]
+        found = {name: m.start() for name, rx in THINGS.items() if (m := rx.search(part))}
+        if found:                                     # the first thing named counts; it can live on more than one server
+            return {name for name, at in found.items() if at == min(found.values())}
     return hinted
 
 
 class Gate:
-    def __init__(self, tools):
+    def __init__(self, tools, configured=()):
+        """`configured` names servers that are set up even if they are down now: their words must not fall through to another server."""
+        self.servers = {t.server for t in tools.values()} | set(configured)
+        self.guests = {}                             # guest names from Proxmox, set by loop.py before each question
         self.keys = list(tools)
         self.tools = tools
         docs = []
@@ -195,16 +158,49 @@ class Gate:
             t = tools[k]
             docs.append(toks(t.name) * 3 + toks(t.description)[:60] + toks(t.server))
         self.bm25 = BM25(docs)
+        self.tool_words = {w for t in tools.values() for w in toks(t.name)}
+
+    def named_guests(self, question):
+        """Guests the question names. A guest called "backup" or "start" is skipped: the word is far more often the ordinary one.
+        So is a name that an add-on's own words claim, like a guest called "docker" where the Docker add-on is set up. Without that add-on
+        the guest counts, but a change must name it right after the verb: "restart docker", not "restart nginx in docker"."""
+        def ordinary(name):
+            if (name in self.tool_words or name in EXPAND or name in STOP or name in FILLER or ACTION.fullmatch(name) or OVERVIEW.fullmatch(name)
+                    or any(re.search(SERVER_HINTS[s], name, re.I) for s in self.servers if s in SERVER_HINTS and s != CORE)):
+                return True
+            return bool(any(a.brand and re.search(a.brand, name, re.I) for a in ADDONS) and ACTION.search(question)
+                        and not re.search(rf"{ACTION.pattern}\s+(the\s+|my\s+|guest\s+|container\s+|ct\s+|lxc\s+|vm\s+)*{re.escape(name)}\b", question, re.I))
+        return [g for g in guest_names.named(question, self.guests) if not ordinary(g["name"].lower())]
+
+    def overview(self, question):
+        """The reads for "is anything wrong?" when no add-on monitors the lab, or [] when the question is about something in particular."""
+        if monitored(self.servers) or not OVERVIEW.search(question):
+            return []
+        if [w for w in re.findall(r"[a-z0-9]+", question.lower()) if len(w) > 1 and w not in STOP and w not in FILLER and not OVERVIEW.fullmatch(w)]:
+            return []
+        return [n for a in ADDONS if a.name in self.servers for n in a.overview if n in self.tools]
 
     def select(self, question, k=MAX_TOOLS, action_from=None):
-        q = expand(toks(question))
+        q = expand(toks(question), replace=monitored(self.servers))
         wants_action = bool(ACTION.search(action_from or question))
-        hinted = {s for s, rx in SERVER_HINTS.items() if re.search(rx, question, re.I)}
+        ask = action_from or question
+        found = self.named_guests(ask) or self.named_guests(question)      # a follow-up ("restart it") means the guest named before
+        rest = question                              # what is left when a guest called "docker" is taken out
+        for g in found:
+            rest = re.sub(rf"\b{re.escape(g['name'])}\b", " ", rest, flags=re.I)
+        hinted = {s for s, rx in SERVER_HINTS.items() if s in self.servers and re.search(rx, question, re.I)}
+        hinted |= {a.name for a in ADDONS if a.name not in self.servers and a.brand and re.search(a.brand, rest, re.I)}
         # a bare 3-digit id is a Proxmox guest id: it rules Docker out unless Docker is named
         if re.search(r"(?<![\d.])[1-9]\d{2}(?![\d.])", question) and not re.search(SERVER_HINTS["docker"], question, re.I):
             hinted.discard("docker")
-        ask = action_from or question
         delete_from = delete_scope(ask, hinted) if DELETE_WORDS.search(ask) else None      # None: not a delete question
+        if not wants_action and (general := self.overview(question)):
+            return general[:k], sorted(hinted), wants_action
+        if found and hinted <= {CORE}:               # after delete_scope on purpose: a guest's name alone never brings up a delete tool
+            hinted |= {CORE} | ({"docker"} & self.servers)      # a Docker container can have the same name, so both stay on offer
+            q += [w for g in found for w in guest_names.WORDS[g["type"]]]
+            if re.search(r"\brestart", ask, re.I):
+                q.append("reboot")                   # Proxmox's word for it
         scored = []
         for i, key in enumerate(self.keys):
             t = self.tools[key]
@@ -218,8 +214,10 @@ class Gate:
                 continue
             if hinted and t.server not in hinted:
                 continue                 # the question names a server: do not tempt the model with the others
-            if t.name in DENY_NAMES or (t.server == "zabbix" and not t.read_only and not getattr(t, "virtual", False)):
+            if t.name in DENY_NAMES or raw_write(t):
                 continue
+            if found and t.server == CORE and not t.read_only and not guest_names.write_fits(t.name, ask, found):
+                continue                 # a guest's name gives no more than the verb asks for
             if t.name in HIDDEN_UNLESS and not re.search(HIDDEN_UNLESS[t.name], question, re.I):
                 continue
             s = self.bm25.score(q, i)
