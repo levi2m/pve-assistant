@@ -42,7 +42,9 @@ The honest caveat: if you do enable Telegram, your messages, the answers and the
 
 ## What it looks like
 
-*(Illustrative conversation; names changed.)*
+![Demo with invented data: the assistant lists running guests, disables monitoring of a host for 3 hours, refuses to delete a container, and sends a High alert with a suggestion](docs/demo.svg)
+
+*(Illustrations, not screenshots: every name, number and answer here is invented.)*
 
 ```
 you  ▸ which guests are running?
@@ -69,9 +71,10 @@ And without you asking, in Telegram, with **Acknowledge** and **Details** button
 ```
 🔴 HIGH · web01 | Linux: Load average is too high
 Open 3 min (since 14:02) · event 1234
-Seen 3 times in the last 7 days.
-Earlier fix noted in Zabbix: "stress test left running, killed it"
-Suggestion: check whether the stress test is still running; it caused this last time.
+Seen before: 3× in the last 7 days.
+Last fix noted 10-14 on web01: "stress test left running, killed it"
+• Load average (1m avg) = 9.2
+Suggestion: A stress test left running caused this before, check whether it is running again.
 ```
 
 The suggestion line comes from **your own earlier acknowledgement comments in Zabbix** plus live evidence, and code throws it away if it contains an invented number, command or URL.
@@ -161,7 +164,7 @@ You need: Proxmox VE, Zabbix 7.0+ (developed against 8.0), [Ollama](https://olla
 
 ```bash
 git clone https://github.com/levi2m/pve-assistant.git && cd pve-assistant
-python tests/run_all.py                     # 17 offline test functions, no lab needed
+python tests/run_all.py                     # 28 offline test functions, no lab needed
 cp deploy/config.example.toml /etc/pve-assistant/config.toml   # then follow docs/SETUP.md
 sh scripts/build_mcp_servers.sh             # fetches the two third-party MCP servers at pinned commits
 python -m pve_assistant gate-eval           # does the gate offer the right tools? is the deny list intact?
@@ -185,7 +188,7 @@ The full write-up is [docs/LESSONS.md](docs/LESSONS.md). A few that surprised me
 
 - Developed and evaluated on **one real lab**. The generic, configurable version in this repository was re-tested against that lab and offline, but not yet on a second, different lab. Expect to tune `[hints]` for your guest names.
 - Proxmox writes (start/stop/reboot) go through the same verified path as the rest, but the evaluation does not yet include a disposable-guest end-to-end test.
-- Known gaps are tracked in [AGENTS.md](AGENTS.md#known-gaps-good-places-to-contribute): delete-mode offers delete tools of every matching server, Zabbix "snooze" needs an upstream parameter, the alert Details button has no automated test.
+- Known gaps are tracked in [AGENTS.md](AGENTS.md#known-gaps-good-places-to-contribute): Zabbix "snooze" needs an upstream parameter, Proxmox writes have no end-to-end test on a disposable guest, Docker's API is used without a filtering proxy.
 - The Telegram-less mode is tested on a real lab for the API, status, memory and the daily review; the local undo-timer loop it relies on is unit-tested but not yet run end to end on a live lab.
 - It is slow by design (small model, CPU). If you want sub-second answers, this is the wrong tool.
 
