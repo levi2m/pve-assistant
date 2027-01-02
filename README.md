@@ -3,7 +3,7 @@
 <img src="docs/assets/hero.svg" alt="pve-assistant: a local homelab assistant for Proxmox on a 4B model. A question passes a gate, a 4B model and code checks before a change is verified." width="100%">
 
 [![CI](https://github.com/levi2m/pve-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/levi2m/pve-assistant/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.2.0-14b8a6)
+![Version](https://img.shields.io/badge/version-0.3.0-14b8a6)
 ![Python](https://img.shields.io/badge/python-3.11%2B-14b8a6)
 ![Terraform](https://img.shields.io/badge/deploy-Terraform-14b8a6)
 ![License](https://img.shields.io/badge/license-MIT-14b8a6)
@@ -118,7 +118,7 @@ You need Proxmox VE, [Ollama](https://ollama.com) with a tool-calling model, and
 ```bash
 git clone https://github.com/levi2m/pve-assistant.git && cd pve-assistant
 python3 -m venv .venv && . .venv/bin/activate && pip install -e .
-python tests/run_all.py                     # 87 offline test functions, no lab needed
+python tests/run_all.py                     # 89 offline test functions, no lab needed
 cp deploy/config.example.toml /etc/pve-assistant/config.toml   # Proxmox on, add-ons off; then follow docs/SETUP.md
 sh scripts/build_mcp_servers.sh             # fetches the Proxmox MCP server at a pinned commit (--with-zabbix adds Zabbix)
 python -m pve_assistant gate-eval           # does the gate offer the right tools? is the deny list intact?

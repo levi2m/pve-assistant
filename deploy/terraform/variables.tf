@@ -45,7 +45,7 @@ variable "protect" {
 }
 variable "app_ref" {
   type    = string
-  default = "v0.2.0"
+  default = "v0.3.0"
   validation {
     condition     = can(regex("^[A-Za-z0-9._/-]+$", var.app_ref))
     error_message = "app_ref must be a tag, branch or commit."
