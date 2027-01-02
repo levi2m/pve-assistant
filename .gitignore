@@ -14,3 +14,9 @@ zabbix-mcp.toml
 *.db
 *.jsonl
 local/
+
+# Terraform: state holds addresses, tfvars holds your lab
+*.tfstate*
+*.tfvars
+*.tfplan
+.terraform/

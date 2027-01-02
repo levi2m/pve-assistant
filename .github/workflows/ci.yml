@@ -19,3 +19,19 @@ jobs:
         run: python tests/run_all.py
       - name: Scan the tree for secrets and local details
         run: python scripts/scan_repo.py
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Shell scripts
+        run: shellcheck --severity=warning deploy/*.sh
+      - name: Terraform format, validate and test (no cluster)
+        working-directory: deploy/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
+          terraform test
