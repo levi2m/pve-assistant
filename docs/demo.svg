@@ -3,7 +3,7 @@
 <desc id="d">Left: a chat where the assistant lists running guests, disables monitoring of web01 for 3 hours and refuses to delete container 105. Right: a High alert for web01 with the last fix noted and a suggestion, with Acknowledge and Details buttons. All names and numbers are invented.</desc>
 <rect width="1200" height="760" fill="#0f1720"/>
 <text x="40" y="56" font-size="30" fill="#e6edf3" font-weight="700" text-anchor="start">pve-assistant</text>
-<text x="40" y="86" font-size="18" fill="#9fb0c0" font-weight="400" text-anchor="start">Local 4B model on CPU, for Proxmox and Zabbix</text>
+<text x="40" y="86" font-size="18" fill="#9fb0c0" font-weight="400" text-anchor="start">Local 4B model on CPU, for Proxmox, with Zabbix as an add-on</text>
 <rect x="800" y="34" width="360" height="40" rx="20" fill="#3a2d0b" stroke="#d4a72c"/>
 <text x="980" y="60" font-size="17" fill="#f2cc60" font-weight="600" text-anchor="middle">DEMO: all data here is invented</text>
 <text x="40" y="136" font-size="18" fill="#9fb0c0" font-weight="600" text-anchor="start">Ask, or make one change at a time</text>
