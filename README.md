@@ -129,7 +129,7 @@ Start in **dry-run** (`ASSISTANT_DRYRUN=1`): changes are logged, never executed,
 
 ## What it does
 
-| | |
+| Verb | What you get |
 |---|---|
 | **Ask** | guests and their state, storage, nodes, Zabbix problems and hosts, Docker containers, Ollama models, router WAN, Wi-Fi and devices, n8n workflows |
 | **Look back** | "what happened last night?": failed tasks, the last backup of each node and where guests moved, counted in code |
@@ -188,7 +188,7 @@ Plain Python on the MCP SDK. Each system is reached only through its own tool se
 
 Nothing about your infrastructure goes to an AI provider, because there isn't one. No account, no API key, no telemetry.
 
-| | |
+| Piece | Where it lives |
 |---|---|
 | **Model** | local, via Ollama. No cloud LLM, ever |
 | **Tool servers** | local processes; each talks only to the system it controls |
@@ -202,7 +202,7 @@ If you enable Telegram, your messages, the answers and the alert text pass throu
 
 **v0.2.0, Proxmox alone, on a real three node cluster with a read-only token**
 
-| | |
+| Check | Result |
 |---|---|
 | Offline test functions | **87/87**, no lab and no model needed |
 | Gate evaluation | **37/37** (a read-only token has no change tools, so change questions are skipped) |
@@ -211,7 +211,7 @@ If you enable Telegram, your messages, the answers and the alert text pass throu
 
 **First lab version, with all add-ons** (`qwen3.5:4b` via Ollama, CPU only; the answer evaluation has not been repeated since)
 
-| | |
+| Measure | Result |
 |---|---|
 | Tools available | **400+** (Proxmox 122, Zabbix 249, Docker, Ollama, OpenWrt, optional n8n) |
 | Their schemas, if all were sent | **~265,000 tokens**, for a model that can use 4,000 to 8,000 |
