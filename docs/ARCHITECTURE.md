@@ -26,14 +26,16 @@ flowchart TB
         G["GATE<br>picks 6-8 of ~470 tools<br>hides write tools unless a change was asked for<br>deny list · raw Zabbix writes hidden · schemas slimmed"] --> L
         L["LOOP<br>model ⇄ tools, max 4 steps · one change per request<br>whole rows with totals · waits for Proxmox tasks"]
         L <--> M["Ollama<br>a 4B tool-calling model"]
-        R["RECIPES<br>10 Zabbix operations, each verified by read-back"]
-        A["ALERTS (Zabbix poll) · NIGHTLY review<br>MEMORY · TIMERS (undo) · SQLite"]
+        L --- R["RECIPES<br>10 Zabbix operations,<br>each verified by read-back"]
+        L --- A["ALERTS (Zabbix poll) · NIGHTLY review<br>MEMORY · TIMERS (undo) · SQLite"]
     end
     L -- "MCP" --> P["Proxmox API<br>token"]
     L -- "MCP" --> Z["Zabbix API<br>narrow role"]
     L -- "MCP" --> O["Docker · Ollama / Open WebUI<br>OpenWrt (read-only login) · n8n (optional)"]
-    S["ZABBIX SAFETY NET<br>Zabbix messages you itself when the assistant is down,<br>or a High problem stays unacknowledged"] -.-> T
 ```
+
+> [!NOTE]
+> **Zabbix safety net:** Zabbix messages you itself when the assistant is down, or a High problem stays unacknowledged.
 
 <details>
 <summary><b>The same diagram as text</b></summary>
