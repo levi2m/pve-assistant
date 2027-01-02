@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="pve-assistant: a local homelab assistant for Proxmox on a 4B model. Your question passes a gate that picks 6 to 8 tools, a 4B model on your CPU, code checks and a read back." width="100%">
+<img src="docs/assets/hero.svg" alt="pve-assistant: a local homelab assistant for Proxmox on a 4B model. A question passes a gate, a 4B model and code checks before a change is verified." width="100%">
 
 [![CI](https://github.com/levi2m/pve-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/levi2m/pve-assistant/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/version-0.2.0-14b8a6)
