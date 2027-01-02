@@ -180,16 +180,22 @@ async def run(svc, send):
     changes = diff(prev, cur) if prev else []
     save(f"{SNAP_DIR}/{day}.json", json.dumps(cur, indent=1))
 
-    proposals = []
+    proposals, refused = [], 0
     mem = svc.agent.memory
+
+    def propose(text, kind):
+        nonlocal refused
+        try:
+            if (mid := mem.add(text, source="nightly", kind=kind)):
+                proposals.append(mid)
+        except ValueError:      # reads like an instruction ("ignore", "override"...): that note is skipped, the review goes on
+            refused += 1
+
     for c in st["corrections"][:3]:
-        t = f"The owner said an answer was wrong. Question: {c['q'][:70]} / My answer: {c['a'][:70]} / Owner: {c['said'][:70]}"
-        if (mid := mem.add(t, source="nightly", kind="correction")):
-            proposals.append(mid)
+        propose(f"The owner said an answer was wrong. Question: {c['q'][:70]} / My answer: {c['a'][:70]} / Owner: {c['said'][:70]}", "correction")
     for line in changes:
         if line.startswith(("New Proxmox guest", "New Docker container", "New device seen")):
-            if (mid := mem.add(f"{line} (first seen {day})", source="nightly", kind="discovery")):
-                proposals.append(mid)
+            propose(f"{line} (first seen {day})", "discovery")
     if st["failures"]:
         with open(CANDIDATES, "a") as f:
             for fl in st["failures"]:
@@ -223,11 +229,13 @@ async def run(svc, send):
     else:
         L.append("No failed or doubtful answers today.")
     if st["corrections"]:
-        L.append(f"You corrected me {len(st['corrections'])} time(s); proposals below.")
+        L.append(f"You corrected me {len(st['corrections'])} time(s)" + ("; proposals below." if proposals else "."))
     if st["slow"]:
         L.append("Slow (over 60 s): " + "; ".join(f"\"{q}\" {s}s" for q, s in st["slow"][:3]))
     if st["repeated"]:
         L.append("Asked more than once: " + "; ".join(f"\"{q[:50]}\" x{n}" for q, n in st["repeated"][:3]))
+    if refused:
+        L.append(f"{refused} note(s) not proposed for memory: they read like an instruction.")
     if proposals:
         L.append("")
         L.append("Memory proposals (nothing changes until you approve):")

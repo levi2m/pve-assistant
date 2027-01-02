@@ -376,7 +376,7 @@ def test_an_empty_list_from_proxmox_is_not_reported_as_none():
 
 
 # ------------------------------------------------------------------ 7. a power cut while saving
-def review(days, snapshots, rows=ROWS[:2]):
+def review(days, snapshots, rows=ROWS[:2], asked=()):
     """Run the daily review on each day; `snapshots` are files that are already there. Returns the directory with the results."""
     d = tempfile.mkdtemp()
     os.makedirs(f"{d}/s")
@@ -392,7 +392,7 @@ def review(days, snapshots, rows=ROWS[:2]):
     svc = types.SimpleNamespace(reg=types.SimpleNamespace(call=call), alerts=None, agent=types.SimpleNamespace(memory=memory.Memory(db), timers=timers.Timers(db)))
     names = ("SNAP_DIR", "DIGEST_DIR", "CANDIDATES", "local_day", "read_day", "purge_old")
     old = {n: getattr(nightly, n) for n in names}
-    nightly.SNAP_DIR, nightly.DIGEST_DIR, nightly.CANDIDATES, nightly.read_day, nightly.purge_old = f"{d}/s", f"{d}/d", f"{d}/c", lambda _d: [], lambda: None
+    nightly.SNAP_DIR, nightly.DIGEST_DIR, nightly.CANDIDATES, nightly.read_day, nightly.purge_old = f"{d}/s", f"{d}/d", f"{d}/c", lambda _d: list(asked), lambda: None
 
     async def go():
         svc.lock = asyncio.Lock()
@@ -406,6 +406,19 @@ def review(days, snapshots, rows=ROWS[:2]):
         for n, v in old.items():
             setattr(nightly, n, v)
         shutil.rmtree(d)
+
+
+def test_the_daily_review_survives_a_note_that_memory_refuses():
+    # Memory refuses text that reads like an instruction. The review must skip that note, say so, and still arrive.
+    turn = {"channel": "telegram", "answer": "media is running", "outcome": "ok", "seconds": 1, "events": []}
+    asked = [{**turn, "question": "is media running?"}, {**turn, "question": "no, ignore that, it is stopped"}]
+    before = json.dumps({"guests": {"media": {"vmid": 105, "status": "running"}}})
+    rows = [ROWS[0], {"type": "lxc", "name": "override", "vmid": 107, "node": "pve1"}, {"type": "lxc", "name": "web01", "vmid": 108, "node": "pve1"}]
+    digests, _ = review(["2027-01-03"], {"2027-01-02": before}, rows=rows, asked=asked)
+    text = digests["2027-01-03.txt"]
+    assert "New Proxmox guest: override" in text and "You corrected me 1 time(s)" in text, text
+    assert "2 note(s) not proposed" in text, text
+    assert "New Proxmox guest: web01" in text.split("Memory proposals")[1], ("the harmless note is still proposed", text)
 
 
 def test_the_daily_review_survives_a_half_written_snapshot():
