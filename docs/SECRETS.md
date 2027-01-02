@@ -1,4 +1,21 @@
-# Secrets and rotation
+<img src="assets/secrets.svg" alt="Secrets and rotation: Create the new one, test it, switch, then revoke." width="100%">
+
+<p align="center">
+<a href="../README.md">README</a> ·
+<a href="TERRAFORM.md">Terraform</a> ·
+<a href="SETUP.md">Setup</a> ·
+<a href="OPERATIONS.md">Operations</a> ·
+<b>Secrets</b> ·
+<a href="OFFLINE.md">Offline</a> ·
+<a href="ARCHITECTURE.md">Architecture</a> ·
+<a href="SAFETY.md">Safety</a> ·
+<a href="EVALUATION.md">Evaluation</a> ·
+<a href="LESSONS.md">Lessons</a> ·
+<a href="CASE-STUDY.md">Case study</a> ·
+<a href="../AGENTS.md">Contributing</a>
+</p>
+
+**On this page:** [Where they live](#where-they-live) · [Rotation](#rotation-order-and-checks) · [If one leaked](#if-a-secret-leaked-into-the-repository)
 
 ## Where they live
 
@@ -12,7 +29,8 @@
 | n8n MCP token | `n8n-mcp.env` | optional |
 | Terraform's Proxmox token | `/root/pve-assistant-terraform.env` on the node, root only | only the [Terraform deploy](TERRAFORM.md) |
 
-The assistant's own files are mode 640 `root:assistant`. None are in the repository (`.gitignore` excludes `*.env` and `config.toml`; CI runs `scripts/scan_repo.py`). Never paste a token into a chat, a ticket or a command line (it lands in shell history and `ps`). If you did, rotate it.
+> [!WARNING]
+> The assistant's own files are mode 640 `root:assistant`. None are in the repository (`.gitignore` excludes `*.env` and `config.toml`; CI runs `scripts/scan_repo.py`). Never paste a token into a chat, a ticket or a command line (it lands in shell history and `ps`). If you did, rotate it.
 
 ## Rotation order and checks
 
@@ -33,3 +51,11 @@ With the [Terraform deploy](TERRAFORM.md):
 ## If a secret leaked into the repository
 
 Rotating it is mandatory and sufficient for the secret. Removing it from history is optional hygiene (`git filter-repo`), and does nothing for forks or caches. Run `python scripts/scan_repo.py --values <file with the literal values, outside the repo>` before every push.
+
+---
+
+<div align="center">
+
+← [Operations](OPERATIONS.md) &nbsp;·&nbsp; [README](../README.md) &nbsp;·&nbsp; [Offline](OFFLINE.md) →
+
+</div>

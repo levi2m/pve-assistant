@@ -1,8 +1,34 @@
-# Setup
+<img src="assets/setup.svg" alt="Setup: Least privilege first, then dry-run, then live." width="100%">
+
+<p align="center">
+<a href="../README.md">README</a> ·
+<a href="TERRAFORM.md">Terraform</a> ·
+<b>Setup</b> ·
+<a href="OPERATIONS.md">Operations</a> ·
+<a href="SECRETS.md">Secrets</a> ·
+<a href="OFFLINE.md">Offline</a> ·
+<a href="ARCHITECTURE.md">Architecture</a> ·
+<a href="SAFETY.md">Safety</a> ·
+<a href="EVALUATION.md">Evaluation</a> ·
+<a href="LESSONS.md">Lessons</a> ·
+<a href="CASE-STUDY.md">Case study</a> ·
+<a href="../AGENTS.md">Contributing</a>
+</p>
 
 On Proxmox you can have Terraform do sections 0 to 4: see [TERRAFORM.md](TERRAFORM.md).
 
-Order matters: tokens and roles first (least privilege from the start), then the assistant, then dry-run, then live. Sections 1 to 5 need Proxmox and Ollama only; add-ons come after, one at a time.
+> [!IMPORTANT]
+> Order matters: tokens and roles first (least privilege from the start), then the assistant, then dry-run, then live. Sections 1 to 5 need Proxmox and Ollama only; add-ons come after, one at a time.
+
+| Step | What you do | Needed for |
+|:---:|---|---|
+| **0** | [Pick where it runs](#0-where-it-runs) | everyone |
+| **1** | [Create the Proxmox token](#1-proxmox-token) | everyone |
+| **2** | [Build the tool server](#2-build-the-tool-server) | everyone |
+| **3** | [Configure](#3-configure) | everyone |
+| **4** | [Install and first run](#4-install-and-first-run) | everyone |
+| **5** | [Go live](#5-go-live) | everyone |
+| **6** | [Switch on add-ons](#6-add-ons) | only the ones you run |
 
 ## 0. Where it runs
 
@@ -26,7 +52,8 @@ pveum aclmod / --tokens 'assistant@pve!assistant' --roles PVEAuditor          # 
 # when you want changes (start/stop/reboot) add PVEVMAdmin the same way, for the user AND the token, on the paths you choose, not on /
 ```
 
-With `--privsep 1` a token can never do more than its user, so a role given to the token alone gives nothing: Proxmox then answers with empty lists, not with an error, and the assistant sees no guests and no storage.
+> [!WARNING]
+> With `--privsep 1` a token can never do more than its user, so a role given to the token alone gives nothing: Proxmox then answers with empty lists, not with an error, and the assistant sees no guests and no storage.
 
 `PVEAuditor` does not show backup **files**: Proxmox answers with an empty list. The assistant then says that it sees none and that a permission may be missing, and it looks at the backup **tasks**, which a read-only token can see.
 
@@ -76,7 +103,8 @@ Run `answer-eval` (EVALUATION.md) with dry-run on, read every failing answer, th
 rm /etc/systemd/system/pve-assistant.service.d/dryrun.conf && systemctl daemon-reload && systemctl restart pve-assistant
 ```
 
-Test the first write on something disposable (a throwaway container), not on a service you care about.
+> [!TIP]
+> Test the first write on something disposable (a throwaway container), not on a service you care about.
 
 ## 6. Add-ons
 
@@ -102,3 +130,11 @@ Create a bot with @BotFather, send it one message, read your numeric chat id fro
 - **OpenWrt:** `scripts/openwrt_readonly_login.sh` on the router creates a read-only login; copy `deploy/openwrt.env.example` to `/etc/pve-assistant/openwrt.env`.
 - **Ollama:** lets you ask about installed and loaded models. The assistant itself does not need it to use the model.
 - **n8n:** read the warning in SAFETY.md first.
+
+---
+
+<div align="center">
+
+← [Terraform](TERRAFORM.md) &nbsp;·&nbsp; [README](../README.md) &nbsp;·&nbsp; [Operations](OPERATIONS.md) →
+
+</div>

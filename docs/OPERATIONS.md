@@ -1,14 +1,51 @@
-# Operations
+<img src="assets/operations.svg" alt="Operations: Commands, files, upgrades and the daily routine." width="100%">
+
+<p align="center">
+<a href="../README.md">README</a> ·
+<a href="TERRAFORM.md">Terraform</a> ·
+<a href="SETUP.md">Setup</a> ·
+<b>Operations</b> ·
+<a href="SECRETS.md">Secrets</a> ·
+<a href="OFFLINE.md">Offline</a> ·
+<a href="ARCHITECTURE.md">Architecture</a> ·
+<a href="SAFETY.md">Safety</a> ·
+<a href="EVALUATION.md">Evaluation</a> ·
+<a href="LESSONS.md">Lessons</a> ·
+<a href="CASE-STUDY.md">Case study</a> ·
+<a href="../AGENTS.md">Contributing</a>
+</p>
+
+**On this page:** [Commands](#commands-telegram-from-the-configured-chat-only) · [HTTP API](#http-api) · [Files](#files) · [Deploying](#deploying-a-change) · [Slow answers](#slow-answers) · [Routine](#routine) · [Backups](#backups)
 
 ## Commands (Telegram, from the configured chat only)
 
-`/status` queue, uptime, tool servers, open undo timers · `/clear` forget the last turns · `/remember <fact>` · `/memory` · `/approve N` `/reject N` `/forget N` · `/digest` last daily review · `/review` run it now · `/alerts` what is open and what was sent · `/fixes <text>` search past fixes in Zabbix · `/mute <hours>` Average-level alerts only · `/unmute` · `/help`.
+| Command | What it does |
+|---|---|
+| `/status` | queue, uptime, tool servers, open undo timers |
+| `/clear` | forget the last turns |
+| `/remember <fact>` | save a fact |
+| `/memory` | show the memory |
+| `/approve N` `/reject N` `/forget N` | accept, refuse or remove a note by number |
+| `/digest` | last daily review |
+| `/review` | run it now |
+| `/alerts` | what is open and what was sent |
+| `/fixes <text>` | search past fixes in Zabbix |
+| `/mute <hours>` | Average-level alerts only |
+| `/unmute` | end the mute |
+| `/help` | help |
 
-"Add to your memory that …" is handled by code on every channel (it is really saved; instruction-like text is refused).
+> [!NOTE]
+> "Add to your memory that …" is handled by code on every channel (it is really saved; instruction-like text is refused).
 
 ## HTTP API
 
-`POST /ask {"question": "...", "session": "optional"}`, `GET /status` (both need header `X-Api-Key`), `GET /health` (no key; 503 when Proxmox or more than one enabled server is not connected, a tool server keeps failing, or Proxmox cannot be reached or rejects the token; the assistant looks once a minute – meant for Zabbix or another monitor). Rate limit 10 requests/min, 1000 characters per question. Bind it to the interface you need (`ASSISTANT_API_BIND`); without `ASSISTANT_API_KEY` the API is disabled.
+| Endpoint | Needs `X-Api-Key` | Notes |
+|---|:---:|---|
+| `POST /ask {"question": "...", "session": "optional"}` | yes | Rate limit 10 requests/min, 1000 characters per question |
+| `GET /status` | yes | queue and state |
+| `GET /health` | no | 503 when Proxmox or more than one enabled server is not connected, a tool server keeps failing, or Proxmox cannot be reached or rejects the token; the assistant looks once a minute – meant for Zabbix or another monitor |
+
+Bind it to the interface you need (`ASSISTANT_API_BIND`); without `ASSISTANT_API_KEY` the API is disabled.
 
 ## Files
 
@@ -33,7 +70,8 @@ If you deployed with [Terraform](TERRAFORM.md), do not copy files: set `app_ref`
 
 One turn of the model may take `[limits] model_timeout_s` (300 s). When it is slower, the answer starts with "The model was too slow to put this into words" and shows what the tools said. If you see that often, give Ollama more cores or a GPU, or lower `result_chars`, before you raise the limit.
 
-In one test container with 8 GB and no GPU, Ollama grew to about 8 GB over a day and was killed for lack of memory; questions failed until it was back. If answers stop with "Connection refused", look at its memory first.
+> [!WARNING]
+> In one test container with 8 GB and no GPU, Ollama grew to about 8 GB over a day and was killed for lack of memory; questions failed until it was back. If answers stop with "Connection refused", look at its memory first.
 
 ## Routine
 
@@ -45,3 +83,11 @@ In one test container with 8 GB and no GPU, Ollama grew to about 8 GB over a day
 ## Backups
 
 The assistant keeps its state in one directory and can be rebuilt from this repository and your env files. Back that directory up with your normal tooling if you want to keep memory and history. The assistant is **not** allowed to touch backups or backup jobs – by design, see SAFETY.md – so schedule and verify backups yourself.
+
+---
+
+<div align="center">
+
+← [Setup](SETUP.md) &nbsp;·&nbsp; [README](../README.md) &nbsp;·&nbsp; [Secrets](SECRETS.md) →
+
+</div>

@@ -1,3 +1,20 @@
+<img src="assets/case-study.svg" alt="Case study: Running a 4B assistant without trusting it." width="100%">
+
+<p align="center">
+<a href="../README.md">README</a> ·
+<a href="TERRAFORM.md">Terraform</a> ·
+<a href="SETUP.md">Setup</a> ·
+<a href="OPERATIONS.md">Operations</a> ·
+<a href="SECRETS.md">Secrets</a> ·
+<a href="OFFLINE.md">Offline</a> ·
+<a href="ARCHITECTURE.md">Architecture</a> ·
+<a href="SAFETY.md">Safety</a> ·
+<a href="EVALUATION.md">Evaluation</a> ·
+<a href="LESSONS.md">Lessons</a> ·
+<b>Case study</b> ·
+<a href="../AGENTS.md">Contributing</a>
+</p>
+
 # Running a homelab assistant on a 4B model without trusting it
 
 I wanted to ask my Proxmox lab "is anything wrong?" and get an answer without sending my infrastructure data to a cloud AI. So I built [pve-assistant](https://github.com/levi2m/pve-assistant), an open source assistant that runs a 4B model on CPU. I designed it, and AI agents wrote about two thirds of the code.
@@ -39,7 +56,8 @@ An audit with AI agents and a test on a real cluster found 20 faults in the firs
 - A disabled host could stay disabled, because the undo timer was saved after the change.
 - A problem could be reported as closed while it was still open.
 
-The common cause was simple. When something failed, the code assumed it had worked. All 20 are fixed in v0.2.0, which also runs with Proxmox alone.
+> [!IMPORTANT]
+> The common cause was simple. When something failed, the code assumed it had worked. All 20 are fixed in v0.2.0, which also runs with Proxmox alone.
 
 ## Where it stands
 
@@ -50,3 +68,11 @@ Some things are still untested: starting or stopping a real guest with this vers
 ## What I took from it
 
 A small model is useful when code limits what it can see and do. The safety rules need their own tests, especially for what happens when a call fails.
+
+---
+
+<div align="center">
+
+← [Lessons](LESSONS.md) &nbsp;·&nbsp; [README](../README.md) &nbsp;·&nbsp; [Contributing](../AGENTS.md) →
+
+</div>

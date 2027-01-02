@@ -1,6 +1,24 @@
+<img src="docs/assets/agents.svg" alt="Working on this repo: Rules for coding agents and people in a hurry." width="100%">
+
+<p align="center">
+<a href="README.md">README</a> ·
+<a href="docs/TERRAFORM.md">Terraform</a> ·
+<a href="docs/SETUP.md">Setup</a> ·
+<a href="docs/OPERATIONS.md">Operations</a> ·
+<a href="docs/SECRETS.md">Secrets</a> ·
+<a href="docs/OFFLINE.md">Offline</a> ·
+<a href="docs/ARCHITECTURE.md">Architecture</a> ·
+<a href="docs/SAFETY.md">Safety</a> ·
+<a href="docs/EVALUATION.md">Evaluation</a> ·
+<a href="docs/LESSONS.md">Lessons</a> ·
+<a href="docs/CASE-STUDY.md">Case study</a> ·
+<b>Contributing</b>
+</p>
+
 # AGENTS.md
 
-Instructions for AI coding agents (and humans in a hurry) working in this repository. Read it before changing anything. Deeper background: `docs/` (especially `SAFETY.md` and `LESSONS.md`).
+> [!IMPORTANT]
+> Instructions for AI coding agents (and humans in a hurry) working in this repository. Read it before changing anything. Deeper background: `docs/` (especially `SAFETY.md` and `LESSONS.md`).
 
 ## What this project is
 
@@ -69,3 +87,11 @@ python -m compileall -q src mcp_servers scripts tests
 - Zabbix "snooze" needs `suppress_until`, which the Zabbix MCP's `event_acknowledge` does not expose.
 - The Proxmox write path (start/stop/reboot) has no disposable-guest end-to-end test in the evaluation.
 - Docker's remote API is used unauthenticated; a filtering proxy would be safer.
+
+---
+
+<div align="center">
+
+← [Case study](docs/CASE-STUDY.md) &nbsp;·&nbsp; [README](README.md)
+
+</div>

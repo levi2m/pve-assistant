@@ -1,8 +1,26 @@
-# Offline by design
+<img src="assets/offline.svg" alt="Offline by design: No cloud AI. One optional online bridge." width="100%">
+
+<p align="center">
+<a href="../README.md">README</a> ·
+<a href="TERRAFORM.md">Terraform</a> ·
+<a href="SETUP.md">Setup</a> ·
+<a href="OPERATIONS.md">Operations</a> ·
+<a href="SECRETS.md">Secrets</a> ·
+<b>Offline</b> ·
+<a href="ARCHITECTURE.md">Architecture</a> ·
+<a href="SAFETY.md">Safety</a> ·
+<a href="EVALUATION.md">Evaluation</a> ·
+<a href="LESSONS.md">Lessons</a> ·
+<a href="CASE-STUDY.md">Case study</a> ·
+<a href="../AGENTS.md">Contributing</a>
+</p>
 
 The assistant has **no cloud component**. The model runs on your hardware through Ollama, the tool servers run as local processes, state is SQLite and JSON files in one directory. There is no account, no API key for an AI provider, no telemetry, and no phone-home in this repository's code.
 
-The only online piece is the **optional Telegram bridge**, and it can be left out entirely.
+> [!NOTE]
+> The only online piece is the **optional Telegram bridge**, and it can be left out entirely.
+
+**On this page:** [Where it runs](#where-everything-runs) · [Telegram](#what-goes-to-telegram-if-you-enable-it) · [No Telegram](#running-with-no-telegram-at-all) · [Air-gapping](#air-gapping-the-host) · [Third-party servers](#third-party-servers) · [Status](#status-of-this-mode)
 
 ## Where everything runs
 
@@ -48,4 +66,13 @@ For alerts without a cloud service, keep using **Zabbix's own media types** (e-m
 
 ## Status of this mode
 
-The Telegram-less path was run on a real lab for the HTTP API, `/status`, `/memory` and the daily review. The local undo-timer loop that runs without Telegram is covered by a unit test but has **not** been run end to end on a live lab yet.
+> [!NOTE]
+> The Telegram-less path was run on a real lab for the HTTP API, `/status`, `/memory` and the daily review. The local undo-timer loop that runs without Telegram is covered by a unit test but has **not** been run end to end on a live lab yet.
+
+---
+
+<div align="center">
+
+← [Secrets](SECRETS.md) &nbsp;·&nbsp; [README](../README.md) &nbsp;·&nbsp; [Architecture](ARCHITECTURE.md) →
+
+</div>

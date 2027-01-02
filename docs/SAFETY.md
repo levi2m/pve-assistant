@@ -1,6 +1,24 @@
-# Safety model
+<img src="assets/safety.svg" alt="Safety model: The model is not a security boundary." width="100%">
 
-The model is **not** a security boundary. A 4B model will follow an explicit request to "delete everything", and any model can be talked into things by text it reads. So every rule that matters is enforced in code or by the systems being called, and the model is treated as an untrusted component that is helpful most of the time.
+<p align="center">
+<a href="../README.md">README</a> ·
+<a href="TERRAFORM.md">Terraform</a> ·
+<a href="SETUP.md">Setup</a> ·
+<a href="OPERATIONS.md">Operations</a> ·
+<a href="SECRETS.md">Secrets</a> ·
+<a href="OFFLINE.md">Offline</a> ·
+<a href="ARCHITECTURE.md">Architecture</a> ·
+<b>Safety</b> ·
+<a href="EVALUATION.md">Evaluation</a> ·
+<a href="LESSONS.md">Lessons</a> ·
+<a href="CASE-STUDY.md">Case study</a> ·
+<a href="../AGENTS.md">Contributing</a>
+</p>
+
+> [!IMPORTANT]
+> The model is **not** a security boundary. A 4B model will follow an explicit request to "delete everything", and any model can be talked into things by text it reads. So every rule that matters is enforced in code or by the systems being called, and the model is treated as an untrusted component that is helpful most of the time.
+
+**On this page:** [Layers](#layers-outermost-first) · [Residual risks](#residual-risks-you-accept-by-using-it)
 
 ## Layers, outermost first
 
@@ -21,6 +39,9 @@ The model is **not** a security boundary. A 4B model will follow an explicit req
 
 ## Residual risks you accept by using it
 
+> [!CAUTION]
+> None of the layers above removes these. Read them before you give the assistant write rights.
+
 - **A new version of a tool server can add tools that bypass the deny list**, because the list is by name. `gate-eval` fails if a listed name disappears (run it with `PVE_ACCESS_TIER=full`: a read-only tool server shows none of the names), but it cannot know about new ones: re-read the tool list when you move a pin.
 - **Docker's remote API is root on that host.** The bundled Docker server speaks to it unauthenticated; do not expose the port beyond the assistant, or put a proxy that allows only the calls you need in front of it.
 - **Delete mode goes by words.** The gate decides which server a delete is about from the first thing named after the verb (`things` in `addons.py`). An unusual word falls back to the servers the question names, so a delete tool of a server you did mention can still be offered. The one-change rule and each system's own permissions still apply; keep optional servers that have delete tools (n8n) disabled unless you need them.
@@ -28,3 +49,11 @@ The model is **not** a security boundary. A 4B model will follow an explicit req
 - **The model still gives wrong prose sometimes** (calling a warning "critical", suggesting shell commands it was not given). Numbers and severities come from code; read the "answers to review" list in the nightly digest.
 - **Telegram is a cloud service.** Bot messages leave your network. Alerts contain host and problem names; they should not contain secrets, and the redaction is a net, not a promise.
 - **Secrets.** Tokens in env files are readable by the service user; compromise of the assistant host means compromise of those tokens. Give the host to nothing else, and rotate (SECRETS.md).
+
+---
+
+<div align="center">
+
+← [Architecture](ARCHITECTURE.md) &nbsp;·&nbsp; [README](../README.md) &nbsp;·&nbsp; [Evaluation](EVALUATION.md) →
+
+</div>

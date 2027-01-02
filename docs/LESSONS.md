@@ -1,6 +1,24 @@
-# Lessons learned
+<img src="assets/lessons.svg" alt="Lessons learned: Measured on a real lab with a 4B model on CPU." width="100%">
 
-Everything here was measured on a real lab with a 4B model on CPU (about 5–6 tokens/s, 13–60 s per answer). Numbers are from that lab; the patterns should transfer.
+<p align="center">
+<a href="../README.md">README</a> ·
+<a href="TERRAFORM.md">Terraform</a> ·
+<a href="SETUP.md">Setup</a> ·
+<a href="OPERATIONS.md">Operations</a> ·
+<a href="SECRETS.md">Secrets</a> ·
+<a href="OFFLINE.md">Offline</a> ·
+<a href="ARCHITECTURE.md">Architecture</a> ·
+<a href="SAFETY.md">Safety</a> ·
+<a href="EVALUATION.md">Evaluation</a> ·
+<b>Lessons</b> ·
+<a href="CASE-STUDY.md">Case study</a> ·
+<a href="../AGENTS.md">Contributing</a>
+</p>
+
+> [!NOTE]
+> Everything here was measured on a real lab with a 4B model on CPU (about 5–6 tokens/s, 13–60 s per answer). Numbers are from that lab; the patterns should transfer.
+
+**On this page:** [The model](#1-the-model-how-little-a-4b-model-can-be-trusted-with) · [The gate](#2-the-gate) · [Results](#3-results-the-model-sees) · [Zabbix](#4-zabbix-operations) · [Alerts](#5-alerts) · [Operating](#6-operating-it) · [Testing](#7-how-to-test-a-system-like-this)
 
 ## 1. The model: how little a 4B model can be trusted with
 
@@ -62,3 +80,11 @@ Everything here was measured on a real lab with a 4B model on CPU (about 5–6 t
 5. **Separate tuned and held-out sets**, and expect a held-out set to be partly used up after one fix.
 6. **Repeat before concluding.** One case of difference between runs is noise.
 7. **Test the failure path of every external call**, not just success: a failing write, a nonexistent object, a tool server killed mid-run.
+
+---
+
+<div align="center">
+
+← [Evaluation](EVALUATION.md) &nbsp;·&nbsp; [README](../README.md) &nbsp;·&nbsp; [Case study](CASE-STUDY.md) →
+
+</div>

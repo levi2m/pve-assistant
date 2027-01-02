@@ -1,6 +1,43 @@
-# Architecture
+<img src="assets/architecture.svg" alt="Architecture: A small model, and code that decides around it." width="100%">
+
+<p align="center">
+<a href="../README.md">README</a> ·
+<a href="TERRAFORM.md">Terraform</a> ·
+<a href="SETUP.md">Setup</a> ·
+<a href="OPERATIONS.md">Operations</a> ·
+<a href="SECRETS.md">Secrets</a> ·
+<a href="OFFLINE.md">Offline</a> ·
+<b>Architecture</b> ·
+<a href="SAFETY.md">Safety</a> ·
+<a href="EVALUATION.md">Evaluation</a> ·
+<a href="LESSONS.md">Lessons</a> ·
+<a href="CASE-STUDY.md">Case study</a> ·
+<a href="../AGENTS.md">Contributing</a>
+</p>
 
 One small local model answers questions and changes the lab only through tool servers. Code around the model decides what it may see and do.
+
+```mermaid
+flowchart TB
+    T["You on Telegram<br>long-polled, outbound only"] --> Q
+    H["HTTP API<br>key, rate limited"] --> Q
+    subgraph host["Assistant host · service pve-assistant (systemd, unprivileged user)"]
+        Q["One request at a time<br>short queue · memory of the last 3 turns"] --> G
+        G["GATE<br>picks 6-8 of ~470 tools<br>hides write tools unless a change was asked for<br>deny list · raw Zabbix writes hidden · schemas slimmed"] --> L
+        L["LOOP<br>model ⇄ tools, max 4 steps · one change per request<br>whole rows with totals · waits for Proxmox tasks"]
+        L <--> M["Ollama<br>a 4B tool-calling model"]
+        R["RECIPES<br>10 Zabbix operations, each verified by read-back"]
+        A["ALERTS (Zabbix poll) · NIGHTLY review<br>MEMORY · TIMERS (undo) · SQLite"]
+    end
+    L -- "MCP" --> P["Proxmox API<br>token"]
+    L -- "MCP" --> Z["Zabbix API<br>narrow role"]
+    L -- "MCP" --> O["Docker · Ollama / Open WebUI<br>OpenWrt (read-only login) · n8n (optional)"]
+    S["ZABBIX SAFETY NET<br>Zabbix messages you itself when the assistant is down,<br>or a High problem stays unacknowledged"] -.-> T
+```
+
+<details>
+<summary><b>The same diagram as text</b></summary>
+<br>
 
 ```
   YOU                                             ZABBIX SAFETY NET
@@ -32,6 +69,10 @@ One small local model answers questions and changes the lab only through tool se
    API         API           API           Open WebUI   router      (optional)
    (token)     (narrow role) (see SAFETY)               (read-only login)
 ```
+
+</details>
+
+**On this page:** [Core and add-ons](#core-and-add-ons) · [Components](#components) · [A question](#a-question-step-by-step) · [An alert](#an-alert-step-by-step) · [Design choices](#design-choices-worth-knowing)
 
 ## Core and add-ons
 
@@ -91,3 +132,11 @@ To add a server: one entry in `addons.py`, its table in the config file, and cas
 - **stdio MCP children, no listeners.** The assistant owns its tool servers; there is no network surface between them and no bearer token to leak.
 - **No second route to a system.** Recipes use the same Zabbix MCP tools the model could see; the n8n server is optional because it is a second route (see SAFETY).
 - **State is small and local.** SQLite plus JSON lines in one directory. Losing it loses history and approved memory, not function.
+
+---
+
+<div align="center">
+
+← [Offline](OFFLINE.md) &nbsp;·&nbsp; [README](../README.md) &nbsp;·&nbsp; [Safety](SAFETY.md) →
+
+</div>

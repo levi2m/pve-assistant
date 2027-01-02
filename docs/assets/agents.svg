@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="250" viewBox="0 0 960 250" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t">
+<title id="t">Working on this repo: Rules for coding agents and people in a hurry.</title>
+<defs>
+<radialGradient id="glow" cx="0.86" cy="0" r="0.8"><stop offset="0" stop-color="#14b8a6" stop-opacity="0.24"/><stop offset="1" stop-color="#14b8a6" stop-opacity="0"/></radialGradient>
+<pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.035"/></pattern>
+</defs>
+<rect width="960" height="250" rx="22" fill="#0a101c"/>
+<rect width="960" height="250" rx="22" fill="url(#grid)"/>
+<rect width="960" height="250" rx="22" fill="url(#glow)"/>
+<text x="56" y="70" font-size="22" font-weight="600" letter-spacing="3" fill="#5eead4">CONTRIBUTE</text>
+<text x="52" y="150" font-size="64" font-weight="700" letter-spacing="-1.5" fill="#f0f4f8">Working on this repo</text>
+<text x="56" y="204" font-size="30" font-weight="500" fill="#9aaabd">Rules for coding agents and people in a hurry.</text>
+</svg>

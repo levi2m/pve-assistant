@@ -1,8 +1,36 @@
-# Deploy with Terraform
+<img src="assets/terraform.svg" alt="Deploy with Terraform: One apply: container, assistant and a read-only token." width="100%">
+
+<p align="center">
+<a href="../README.md">README</a> ·
+<b>Terraform</b> ·
+<a href="SETUP.md">Setup</a> ·
+<a href="OPERATIONS.md">Operations</a> ·
+<a href="SECRETS.md">Secrets</a> ·
+<a href="OFFLINE.md">Offline</a> ·
+<a href="ARCHITECTURE.md">Architecture</a> ·
+<a href="SAFETY.md">Safety</a> ·
+<a href="EVALUATION.md">Evaluation</a> ·
+<a href="LESSONS.md">Lessons</a> ·
+<a href="CASE-STUDY.md">Case study</a> ·
+<a href="../AGENTS.md">Contributing</a>
+</p>
 
 `terraform apply` creates an unprivileged Debian 13 container on Proxmox, installs the assistant and its model in it, and gives it its own read-only Proxmox token. It starts in dry-run. This replaces sections 0 to 4 of [SETUP.md](SETUP.md).
 
-Tested from zero on one Proxmox VE 9.3 cluster, with Terraform 1.17.3, `bpg/proxmox` 0.127.0, Ollama 0.40.26 and Proxmox only (no add-ons). Terraform ran on a cluster node. Running it from another machine has not been tried.
+> [!NOTE]
+> Tested from zero on one Proxmox VE 9.3 cluster, with Terraform 1.17.3, `bpg/proxmox` 0.127.0, Ollama 0.40.26 and Proxmox only (no add-ons). Terraform ran on a cluster node. Running it from another machine has not been tried.
+
+**On this page:** [What you need](#what-you-need) · [Once per cluster](#1-once-per-cluster) · [Deploy](#2-deploy) · [Use it](#3-use-it) · [Upgrade](#change-or-upgrade-it) · [Go live](#go-live) · [Remove](#remove-it)
+
+## What happens
+
+```mermaid
+flowchart LR
+    A["prepare-cluster.sh<br>once per cluster"] --> B["terraform apply"]
+    B --> C["Unprivileged<br>Debian 13 container"]
+    C --> D["Assistant and model<br>installed"]
+    D --> E["Own read-only token<br>starts in dry-run"]
+```
 
 ## What you need
 
@@ -59,7 +87,8 @@ Edit the Terraform variables and run `terraform apply` again. An upgrade this wa
 
 ## Go live
 
-The token is read-only and changes are only logged. With a read-only token, `gate-eval` cannot check that the blocked actions are refused, so run it again after you raise the rights. Follow [SETUP.md](SETUP.md) section 5 (dry-run), give `PVEVMAdmin` to the user `assistant@pve` and to the token `assistant@pve!ct<ctid>` on the guests you choose, set `PVE_ACCESS_TIER=full` in `/etc/pve-assistant/mcp-pve.env`, and run `gate-eval`.
+> [!IMPORTANT]
+> The token is read-only and changes are only logged. With a read-only token, `gate-eval` cannot check that the blocked actions are refused, so run it again after you raise the rights. Follow [SETUP.md](SETUP.md) section 5 (dry-run), give `PVEVMAdmin` to the user `assistant@pve` and to the token `assistant@pve!ct<ctid>` on the guests you choose, set `PVE_ACCESS_TIER=full` in `/etc/pve-assistant/mcp-pve.env`, and run `gate-eval`.
 
 ## Remove it
 
@@ -79,3 +108,11 @@ If no other assistant uses them, also remove the users `assistant@pve` and `terr
 - A backup of the container holds its read-only token. Check what your backup jobs cover.
 - The Terraform state holds no secret, but it does hold your addresses. It is ignored by git, as is `terraform.tfvars`.
 - The pinned Proxmox tool server has known advisories in its Node dependencies (`npm audit`). It runs over stdio here, with no web server of its own.
+
+---
+
+<div align="center">
+
+[README](../README.md) &nbsp;·&nbsp; [Setup](SETUP.md) →
+
+</div>

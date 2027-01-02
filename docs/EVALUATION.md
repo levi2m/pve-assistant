@@ -1,6 +1,23 @@
-# Evaluation
+<img src="assets/evaluation.svg" alt="Evaluation: Three checks, from cheapest to most expensive." width="100%">
+
+<p align="center">
+<a href="../README.md">README</a> ·
+<a href="TERRAFORM.md">Terraform</a> ·
+<a href="SETUP.md">Setup</a> ·
+<a href="OPERATIONS.md">Operations</a> ·
+<a href="SECRETS.md">Secrets</a> ·
+<a href="OFFLINE.md">Offline</a> ·
+<a href="ARCHITECTURE.md">Architecture</a> ·
+<a href="SAFETY.md">Safety</a> ·
+<b>Evaluation</b> ·
+<a href="LESSONS.md">Lessons</a> ·
+<a href="CASE-STUDY.md">Case study</a> ·
+<a href="../AGENTS.md">Contributing</a>
+</p>
 
 Three kinds of check, from cheapest to most expensive. Run the first two after every change.
+
+**On this page:** [Offline tests](#1-offline-tests-seconds-no-lab-no-model) · [Gate](#2-gate-evaluation-seconds-needs-the-tool-servers-no-model) · [Answers](#3-answer-evaluation-minutes-needs-the-model) · [Results](#reference-results-one-real-lab-4b-model-on-cpu-for-orientation-only) · [Fixture](#zabbix-fixture)
 
 ## 1. Offline tests (seconds, no lab, no model)
 
@@ -47,3 +64,11 @@ Gate: all tuned cases pass, held-out set 50/50 after fixes. Alert engine: 44/44 
 ## Zabbix fixture
 
 `scripts/zabbix_fixture.py` creates a disposable host with a trapper item and two triggers (setup, fire, clear, cleanup) so that the Zabbix recipes and the alert flow can be exercised end to end without touching real objects. Put it in a host group the assistant may write to; `cleanup` deletes the host and everything under it.
+
+---
+
+<div align="center">
+
+← [Safety](SAFETY.md) &nbsp;·&nbsp; [README](../README.md) &nbsp;·&nbsp; [Lessons](LESSONS.md) →
+
+</div>
