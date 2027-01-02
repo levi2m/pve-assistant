@@ -10,8 +10,9 @@
 | HTTP API key | `service.env` | the API |
 | Router password | `openwrt.env` | the OpenWrt MCP |
 | n8n MCP token | `n8n-mcp.env` | optional |
+| Terraform's Proxmox token | `/root/pve-assistant-terraform.env` on the node, root only | only the [Terraform deploy](TERRAFORM.md) |
 
-All mode 640 `root:assistant`, none in the repository (`.gitignore` excludes `*.env` and `config.toml`; CI runs `scripts/scan_repo.py`). Never paste a token into a chat, a ticket or a command line (it lands in shell history and `ps`). If you did, rotate it.
+The assistant's own files are mode 640 `root:assistant`. None are in the repository (`.gitignore` excludes `*.env` and `config.toml`; CI runs `scripts/scan_repo.py`). Never paste a token into a chat, a ticket or a command line (it lands in shell history and `ps`). If you did, rotate it.
 
 ## Rotation order and checks
 
@@ -23,6 +24,11 @@ For each secret: **create the new one, test it, switch, then revoke the old one*
 4. **Router**: set a new password on the rpcd login (`uci set rpcd.@login[N].password="$(uhttpd -m 'NEWPASS')"; uci commit rpcd; /etc/init.d/rpcd restart`), update `openwrt.env`.
 5. **Telegram**: BotFather → `/revoke` → new token into `telegram.env`; if the safety net is in use, rerun `zabbix_setup.py safetynet --apply` so the Zabbix media type gets the new token.
 6. **n8n MCP**: regenerate the token in n8n's MCP settings.
+
+With the [Terraform deploy](TERRAFORM.md):
+
+- The assistant's token is `assistant@pve!ct<ctid>`, so in step 2 the old token is `ct<ctid>`, not `assistant`.
+- Terraform's token is used only during `terraform apply`, so you can revoke it first. On the node, run `pveum user token remove terraform@pve deploy` and `rm /root/pve-assistant-terraform.env`, then run `prepare-cluster.sh` again with the same arguments.
 
 ## If a secret leaked into the repository
 

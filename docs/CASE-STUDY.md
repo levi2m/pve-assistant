@@ -43,7 +43,7 @@ The common cause was simple. When something failed, the code assumed it had work
 
 ## Where it stands
 
-v0.2.0 passes 87 offline tests. I tested it on a real three node cluster with a read-only token in test mode. Everyday questions took 48 to 201 seconds on 4 CPU cores, and in the last check all four answers matched Proxmox.
+v0.2.0 passes 87 offline tests. I tested it on a real three node cluster with a read-only token in test mode. Everyday questions took 48 to 201 seconds on 4 CPU cores, and in the last check all four answers matched Proxmox. I later added a [Terraform deploy](TERRAFORM.md) that sets it up from zero, tried on that same cluster.
 
 Some things are still untested: starting or stopping a real guest with this version, the Zabbix, Docker and n8n fixes on real servers, and any second lab. It understands English only, and it is not running in my lab today.
 

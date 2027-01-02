@@ -37,7 +37,7 @@ For alerts without a cloud service, keep using **Zabbix's own media types** (e-m
 
 ## Air-gapping the host
 
-1. Do the setup-time downloads first: `ollama pull <model>`, `git clone` + `npm ci` + `pip install` (see `scripts/build_mcp_servers.sh`), and any Docker images you want. These need internet once.
+1. Do the setup-time downloads first: `ollama pull <model>`, `git clone` + `npm ci` + `pip install` (see `scripts/build_mcp_servers.sh`), and any Docker images you want. These need internet once. With the [Terraform deploy](TERRAFORM.md), `terraform apply` does them inside the container, and each later install run downloads again, so keep outbound traffic open while you apply.
 2. Omit `telegram.env`.
 3. Block outbound traffic from the assistant host at your firewall. Nothing in the service needs it. (The bundled Docker server has a `pull image` tool; it works only if you allow the Docker host to reach a registry.)
 4. Prove it: `ss -tnp` on the assistant host shows only connections to your own LAN addresses. With Telegram enabled it shows one extra connection to Telegram's address range, and nothing else.

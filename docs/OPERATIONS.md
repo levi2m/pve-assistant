@@ -27,6 +27,8 @@
 3. Restart **only when idle**: poll `/status` until `Queue: 0`, then `systemctl restart pve-assistant`.
 4. The service exits on its own after 3 consecutive transport failures of a tool server and systemd restarts it after 15 s. If Proxmox was down when it started, it keeps running and tries again every minute (add-ons every 5 minutes); when the server answers, it restarts itself once to connect.
 
+If you deployed with [Terraform](TERRAFORM.md), do not copy files: set `app_ref` to a tag or commit id of this repository and run `terraform apply`. The installer runs `gate-eval`, waits until the service is idle and restarts it.
+
 ## Slow answers
 
 One turn of the model may take `[limits] model_timeout_s` (300 s). When it is slower, the answer starts with "The model was too slow to put this into words" and shows what the tools said. If you see that often, give Ollama more cores or a GPU, or lower `result_chars`, before you raise the limit.

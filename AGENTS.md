@@ -60,6 +60,7 @@ python -m compileall -q src mcp_servers scripts tests
 
 - Restart the service only when idle: poll `/status` until `Queue: 0`.
 - Deploy = copy `src/pve_assistant` to the host, `gate-eval`, restart. Config and env files live outside the repository.
+- A deployment made with `docs/TERRAFORM.md` is upgraded by changing `app_ref` and running `terraform apply`, not by copying files.
 - Deployment-specific notes (which host, which addresses, which owner decisions) belong in the operator's own inventory, not here.
 
 ## Known gaps (good places to contribute)

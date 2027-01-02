@@ -51,7 +51,7 @@ With a 4B model on 4 cores, expect answers in two to four minutes.
 
 ## Change or upgrade it
 
-Edit the Terraform variables and run `terraform apply` again.
+Edit the Terraform variables and run `terraform apply` again. An upgrade this way has not been run on a cluster yet.
 
 - **Configuration:** copy `../config.example.toml` to `config.toml` beside the Terraform files, set `config_file = "config.toml"`, and edit that copy. The installer overwrites the container's `config.toml` every time it runs, so edits made inside the container are lost.
 - **Version:** set `app_ref` to a tag. Before the new code goes in, `gate-eval` runs on it, and the service is restarted only when no question is being answered.
