@@ -222,6 +222,36 @@ def test_a_lost_answer_keeps_the_undo_and_a_refusal_drops_it():
         assert len(reg.timers.open()) == timers_left, (broken, reg.timers.describe())
 
 
+def test_triggers_with_similar_names_keep_their_own_undo():
+    # Both names share their first 40 characters, which is all that a timer's label shows of them.
+    names = {"31": "Filesystem /var/lib/docker: space is low (warning)", "32": "Filesystem /var/lib/docker: space is low (critical)"}
+    status = dict.fromkeys(names, "0")
+
+    def answer(tool, args):
+        if tool == "host_get":
+            return json.dumps([{"hostid": "1", "host": "web01", "status": "0"}])
+        if tool == "trigger_update":
+            status[args["params"]["triggerid"]] = str(args["params"]["status"])
+            return "{}"
+        word = args.get("search", {}).get("description", "").lower()
+        wanted = args.get("triggerids") or [i for i, n in names.items() if word in n.lower()]
+        return json.dumps([{"triggerid": i, "description": names[i], "status": status[i]} for i in wanted])
+
+    reg = reg_with({n: T("zabbix", n, "", n.endswith("_get")) for n in recipes.NEEDS}, zabbix=answer)
+    reg.add_recipes()
+    reg.timers, reg.current_rid = timers.Timers(sqlite3.connect(":memory:")), 1
+
+    def switch(text, enabled):
+        ask(reg, f"{'enable' if enabled else 'disable'} a trigger on web01", ("zabbix_set_trigger_enabled", {"host": "web01", "trigger": text, "enabled": enabled}))
+
+    switch("(warning)", False)
+    switch("(critical)", False)
+    assert status == {"31": "1", "32": "1"} and len(reg.timers.open()) == 2, ("each one is off, so each needs its undo", reg.timers.describe())
+    switch("(critical)", True)
+    left = [json.loads(row[3])["triggerid"] for row in reg.timers.due(now=10 ** 12)]
+    assert left == ["31"], ("enabling one must not cancel the other one's undo", left)
+
+
 def test_false_written_as_text_does_not_enable():
     for status, word, after in (("0", "false", "1"), ("1", "true", "0")):
         state = {"status": status}

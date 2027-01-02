@@ -194,7 +194,8 @@ async def _toggle(reg, kind, host_name, text, enabled, hours, a):
     else:
         obj = await find_in_host(reg, host, text, "trigger_get", "description", "trigger")
         id_key, name, tool = "triggerid", obj["description"], "trigger_update"
-        lab = f"trigger {host['host']}/{obj['description'][:40]}"
+        # the label is the undo timer's key, and two triggers can start with the same 40 characters: the id tells them apart
+        lab = f"trigger {host['host']}/{obj['description'][:40]} (id {obj['triggerid']})"
     want = "0" if enabled else "1"
     if str(obj.get("status")) == want:
         return False, f"{kind.capitalize()} {name} is already {'enabled' if enabled else 'disabled'}."
