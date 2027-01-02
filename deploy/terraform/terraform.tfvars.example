@@ -1,4 +1,3 @@
 node_name        = "pve1"
 node_ssh_host    = "192.0.2.10" # the address of that node
 template_file_id = "local:vztmpl/REPLACE-with-the-line-prepare-cluster-prints"
-ollama_version   = "0.0.0" # the exact release you want

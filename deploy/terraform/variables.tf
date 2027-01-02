@@ -52,7 +52,8 @@ variable "app_ref" {
   }
 }
 variable "ollama_version" {
-  type = string
+  type    = string
+  default = "0.40.26" # the release tested on a cluster
   validation {
     condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", var.ollama_version))
     error_message = "Give an exact Ollama version, such as 1.2.3."

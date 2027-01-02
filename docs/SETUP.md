@@ -1,5 +1,7 @@
 # Setup
 
+On Proxmox you can have Terraform do sections 0 to 4: see [TERRAFORM.md](TERRAFORM.md).
+
 Order matters: tokens and roles first (least privilege from the start), then the assistant, then dry-run, then live. Sections 1 to 5 need Proxmox and Ollama only; add-ons come after, one at a time.
 
 ## 0. Where it runs

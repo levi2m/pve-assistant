@@ -165,6 +165,8 @@ Delete guests or storage · touch backups or backup jobs · change users, tokens
 
 ## Quick start
 
+On Proxmox, Terraform can set the whole thing up in its own container: see [docs/TERRAFORM.md](docs/TERRAFORM.md). By hand:
+
 You need: Proxmox VE, [Ollama](https://ollama.com) with a tool-calling model, and somewhere to run it (an LXC with Python 3.11+, Node 20+, ~1 GB RAM; 4–8 GB for the model). Optional: Zabbix 7.0+ (developed against 8.0) for alerts, a Telegram bot, and the other add-ons.
 
 ```bash
@@ -208,9 +210,9 @@ The full write-up is [docs/LESSONS.md](docs/LESSONS.md). A few that surprised me
 | `src/pve_assistant/gate_eval.py`, `answer_eval.py` | the two evaluation harnesses |
 | `mcp_servers/` | thin MCP servers for Docker, Ollama/Open WebUI and OpenWrt (read-only) |
 | `scripts/` | Zabbix role / health item / safety net, disposable Zabbix fixture, third-party build, router login, repository scanner |
-| `deploy/` | example config, env templates (no values), systemd unit |
+| `deploy/` | example config, env templates (no values), systemd unit, Terraform deploy |
 | `tests/` | offline tests: gate, alert engine, compaction, redaction, memory, timers, config |
-| `docs/` | architecture, setup, safety, offline mode, lessons, evaluation, operations, secrets rotation |
+| `docs/` | architecture, setup, Terraform deploy, safety, offline mode, lessons, evaluation, operations, secrets rotation |
 | `AGENTS.md` | rules and commands for AI coding agents working on the repository |
 
 ## Contributing
