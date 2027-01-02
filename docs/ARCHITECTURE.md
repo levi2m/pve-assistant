@@ -18,6 +18,7 @@
 One small local model answers questions and changes the lab only through tool servers. Code around the model decides what it may see and do.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 flowchart TB
     T["You on Telegram<br>long-polled, outbound only"] --> Q
     H["HTTP API<br>key, rate limited"] --> Q
