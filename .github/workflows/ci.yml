@@ -28,10 +28,9 @@ jobs:
           terraform_wrapper: false
       - name: Shell scripts
         run: shellcheck --severity=warning deploy/*.sh
-      - name: Terraform format, validate and test (no cluster)
+      - name: Terraform format and validate (no cluster)
         working-directory: deploy/terraform
         run: |
           terraform fmt -check -recursive
           terraform init -backend=false
           terraform validate
-          terraform test

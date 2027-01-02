@@ -1,15 +1,13 @@
 #!/bin/sh
-# Gives the assistant in one container its own read-only Proxmox token. Terraform runs this, as root, on the node that
-# holds the container:  sh bootstrap-identity.sh <ctid> https://<node>:8006
-# The token's secret goes from pveum straight into the container: it is never printed, and Terraform never sees it.
+# Terraform runs this, as root, on the node that holds the container:  sh into-container.sh <ctid> https://<node>:8006
+# It installs or upgrades the assistant and, once, gives it its own read-only token. The token's secret goes from
+# pveum straight into the container: it is never printed, and Terraform never sees it.
 set -eu
 CTID=${1:?container id} URL=${2:?Proxmox API address} USER_ID=assistant@pve TOKEN="ct$1"
 
-if pct exec "$CTID" -- test -f /etc/pve-assistant/mcp-pve.env; then
-  # Already has a token. Finish the start if an earlier run stopped half way.
-  pct exec "$CTID" -- systemctl is-active --quiet pve-assistant || pct exec "$CTID" -- sh /root/install.sh
-  exit 0
-fi
+for f in install.sh install.vars config.toml; do pct push "$CTID" "$(dirname "$0")/$f" "/root/$f"; done
+pct exec "$CTID" -- sh /root/install.sh                  # with no token yet, it installs and does not start
+if pct exec "$CTID" -- test -f /etc/pve-assistant/mcp-pve.env; then exit 0; fi
 
 has() { grep -q "\"$1\" *: *\"$2\""; }
 pveum user list --output-format json | has userid "$USER_ID" || pveum user add "$USER_ID"
@@ -35,4 +33,4 @@ MCP_TRANSPORT=stdio
 ENV
 pct push "$CTID" /etc/pve/pve-root-ca.pem /etc/pve-assistant/pve-ca.pem --user root --group assistant --perms 0640
 pct push "$CTID" "$tmp" /etc/pve-assistant/mcp-pve.env --user root --group assistant --perms 0640
-pct exec "$CTID" -- sh /root/install.sh      # runs gate-eval, then starts the service, still in dry-run
+pct exec "$CTID" -- sh /root/install.sh                  # runs gate-eval, then starts the service, in dry-run

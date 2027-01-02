@@ -3,7 +3,10 @@ variable "vm_id" {
   type    = number
   default = null # null: the next free id
 }
-variable "pool_id" { type = string }
+variable "pool_id" {
+  type    = string
+  default = "pve-assistant" # the pool prepare-cluster.sh makes
+}
 variable "datastore" {
   type    = string
   default = "local-lvm"
@@ -36,7 +39,6 @@ variable "ipv4_gateway" {
   type    = string
   default = null
 }
-variable "ssh_public_key_file" { type = string }
 variable "protect" {
   type    = bool
   default = true # Proxmox then refuses to remove the container or its disk
@@ -64,31 +66,19 @@ variable "model" {
     error_message = "Not a model name."
   }
 }
-variable "install_ollama" {
-  type    = bool
-  default = true # false: config.toml points at an Ollama you already run
-}
 variable "config_file" {
   type    = string
   default = "../config.example.toml" # or your own copy, config.toml (no secrets in it; git-ignored)
 }
+variable "node_ssh_host" {
+  type        = string
+  description = "Address of the node named in node_name; Terraform signs in as root there"
+  validation {
+    condition     = can(regex("^[A-Za-z0-9.-]+$", var.node_ssh_host))
+    error_message = "A host name or an IPv4 address."
+  }
+}
 variable "ssh_private_key_file" {
   type    = string
   default = null # null: use the SSH agent
-}
-variable "node_ssh_host" {
-  type        = string
-  description = "Address of the node named in node_name; Terraform signs in as root there to create the assistant's token"
-}
-variable "node_ssh_private_key_file" {
-  type    = string
-  default = null # null: use the SSH agent
-}
-variable "pve_api_url" {
-  type    = string
-  default = null # null: https://<node_ssh_host>:8006
-  validation {
-    condition     = var.pve_api_url == null || can(regex("^https://[A-Za-z0-9.:-]+$", var.pve_api_url))
-    error_message = "Use the form https://host:8006."
-  }
 }

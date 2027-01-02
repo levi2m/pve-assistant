@@ -2,8 +2,9 @@
 # Installs or upgrades pve-assistant inside a Debian 13 container (docs/SETUP.md sections 0, 2, 3 and 4). Run as root; safe to run again.
 # It holds no secret. It never overwrites an env file. A first install starts in dry-run.
 set -eu
+umask 022   # pct exec hands down the caller's umask, and the app must stay readable by its own user
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DEBIAN_FRONTEND=noninteractive
-. /root/install.vars      # APP_REF MODEL OLLAMA_VERSION INSTALL_OLLAMA
+. /root/install.vars      # APP_REF MODEL OLLAMA_VERSION
 BASE=/opt/pve-assistant ETC=/etc/pve-assistant UNIT=/etc/systemd/system/pve-assistant.service
 
 apt-get update -q
@@ -14,15 +15,13 @@ id assistant >/dev/null 2>&1 || useradd --system --home /var/lib/pve-assistant -
 install -d -o assistant -g assistant -m 750 /var/lib/pve-assistant
 install -d -o root -g assistant -m 750 "$ETC"
 
-if [ "$INSTALL_OLLAMA" = 1 ]; then
-  if ! ollama --version 2>/dev/null | grep -qF "$OLLAMA_VERSION"; then
-    curl -fsSL https://ollama.com/install.sh -o /root/ollama-install.sh     # to a file first: a cut download must not run
-    OLLAMA_VERSION="$OLLAMA_VERSION" sh /root/ollama-install.sh
-  fi
-  systemctl enable --now ollama
-  n=0; until ollama list >/dev/null 2>&1; do n=$((n+1)); [ "$n" -lt 30 ] || exit 1; sleep 2; done
-  ollama pull "$MODEL"
+if ! ollama --version 2>/dev/null | grep -qF "$OLLAMA_VERSION"; then
+  curl -fsSL https://ollama.com/install.sh -o /root/ollama-install.sh     # to a file first: a cut download must not run
+  OLLAMA_VERSION="$OLLAMA_VERSION" sh /root/ollama-install.sh
 fi
+systemctl enable --now ollama
+n=0; until ollama list >/dev/null 2>&1; do n=$((n+1)); [ "$n" -lt 30 ] || exit 1; sleep 2; done
+ollama pull "$MODEL"
 
 [ -d "$BASE/repo/.git" ] || git clone -q https://github.com/levi2m/pve-assistant.git "$BASE/repo"
 git -C "$BASE/repo" fetch -q --tags origin
@@ -30,8 +29,7 @@ git -C "$BASE/repo" checkout -q --detach "$APP_REF"    # a tag or a commit id; a
 cd "$BASE/repo"
 sh scripts/build_mcp_servers.sh "$BASE"                 # the Proxmox MCP server at its pinned commit, and the venv
 
-[ -f /root/config.toml ] && install -o root -g assistant -m 640 /root/config.toml "$ETC/config.toml"
-[ -f "$ETC/config.toml" ] || install -o root -g assistant -m 640 deploy/config.example.toml "$ETC/config.toml"
+install -o root -g assistant -m 640 /root/config.toml "$ETC/config.toml"
 if [ ! -f "$ETC/service.env" ]; then                     # the API key is made here and stays here
   (umask 027; printf 'ASSISTANT_API_KEY=%s\nASSISTANT_API_BIND=127.0.0.1\nASSISTANT_API_PORT=8099\n' "$(openssl rand -hex 24)" > "$ETC/service.env")
   chown root:assistant "$ETC/service.env"; chmod 640 "$ETC/service.env"
@@ -63,5 +61,5 @@ if [ -f "$ETC/mcp-pve.env" ]; then
   n=0; until api /health >/dev/null 2>&1; do n=$((n+1)); [ "$n" -lt 30 ] || { journalctl -u pve-assistant -n 30 --no-pager; exit 1; }; sleep 2; done
   echo "installed $APP_REF and healthy"
 else
-  echo "installed $APP_REF. Next: run bootstrap-identity.sh on the Proxmox node that holds this container."
+  echo "installed $APP_REF. It starts once it has its Proxmox token."
 fi

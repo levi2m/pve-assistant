@@ -4,7 +4,7 @@
 # The token is written to a file only root can read ($OUT); it is never printed.
 set -eu
 ROOTFS=${1:-local-lvm} TMPL=${2:-local} BRIDGE=${3:-vmbr0}
-USER_ID=terraform@pve ROLE=PveAssistantDeploy POOL=pve-assistant
+USER_ID=terraform@pve ROLE=AssistantDeploy POOL=pve-assistant
 OUT=${OUT:-/root/pve-assistant-terraform.env}
 PRIVS="VM.Allocate VM.Audit VM.Config.Disk VM.Config.CPU VM.Config.Memory VM.Config.Network VM.Config.Options VM.PowerMgmt Datastore.AllocateSpace Datastore.Audit SDN.Use Pool.Audit"
 
@@ -24,7 +24,8 @@ if [ ! -f "$OUT" ]; then
 fi
 
 pveam update >/dev/null
-name=$(pveam available --section system | awk '$2 ~ /^debian-13-standard_/ {print $2}' | sort -V | tail -n 1)
+arch=$(dpkg --print-architecture)   # the index offers amd64 and arm64 builds of the same version
+name=$(pveam available --section system | awk -v a="$arch" '$2 ~ "^debian-13-standard_.*_" a "\\.tar" {print $2}' | sort -V | tail -n 1)
 [ -n "$name" ] || { echo "no Debian 13 template is offered" >&2; exit 1; }
 pveam list "$TMPL" | grep -qF "$name" || pveam download "$TMPL" "$name"
 
